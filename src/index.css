@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --surface-2: #f0f3f9;
+  --line: #e2e7f0;
+  --text: #0f172a;
+  --muted: #5b6478;
+  --brand: #4f6bff;
+  --brand-2: #06b6d4;
+  --buy: #059669;
+  --sell: #e11d48;
+  --wait: #d97706;
+}
+.dark {
+  --bg: #070b16;
+  --surface: #0e1425;
+  --surface-2: #141c31;
+  --line: #1f2a44;
+  --text: #e8ecf6;
+  --muted: #8a94ad;
+  --brand: #6d83ff;
+  --brand-2: #22d3ee;
+  --buy: #34d399;
+  --sell: #fb7185;
+  --wait: #fbbf24;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-2: var(--brand-2);
+  --color-buy: var(--buy);
+  --color-sell: var(--sell);
+  --color-wait: var(--wait);
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+html, body { background: var(--bg); color: var(--text); }
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+}
+.dark body {
+  background:
+    radial-gradient(1200px 600px at 10% -10%, rgba(79, 107, 255, 0.14), transparent 60%),
+    radial-gradient(900px 500px at 110% 10%, rgba(34, 211, 238, 0.08), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.gradient-text {
+  background: linear-gradient(90deg, var(--brand), var(--brand-2));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.btn-primary {
+  background: linear-gradient(135deg, var(--brand), color-mix(in oklab, var(--brand) 55%, var(--brand-2)));
+  box-shadow: 0 8px 24px -8px color-mix(in oklab, var(--brand) 70%, transparent);
+}
+.scan-line {
+  position: absolute; inset-inline: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--brand-2), transparent);
+  box-shadow: 0 0 16px var(--brand-2);
+  animation: scan 2.2s ease-in-out infinite;
+}
+@keyframes scan { 0% { top: 0 } 50% { top: calc(100% - 2px) } 100% { top: 0 } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+.fade-up { animation: fade-up .35s ease both; }
+
+.pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+textarea, input, select { font-size: 16px; } /* prevents iOS zoom */
+@media (min-width: 768px) { textarea, input, select { font-size: 14px; } }

@@ -1,0 +1,37 @@
+// Full-size chart screenshots for history live in IndexedDB (localStorage is too small for images).
+const DB = 'tv-images';
+const STORE = 'images';
+let dbPromise;
+
+function db() {
+  dbPromise ||= new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbPromise;
+}
+
+async function run(mode, fn) {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction(STORE, mode);
+    const req = fn(tx.objectStore(STORE));
+    tx.oncomplete = () => resolve(req?.result);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+export const putImage = (id, blob) => run('readwrite', (s) => s.put(blob, id)).catch(() => {});
+export const getImage = (id) => run('readonly', (s) => s.get(id)).catch(() => null);
+export const deleteImage = (id) => run('readwrite', (s) => s.delete(id)).catch(() => {});
+export const clearImages = () => run('readwrite', (s) => s.clear()).catch(() => {});
+
+// Remove images whose history entry no longer exists.
+export async function pruneImages(keepIds) {
+  const keys = (await run('readonly', (s) => s.getAllKeys()).catch(() => [])) || [];
+  const keep = new Set(keepIds);
+  await Promise.all(keys.filter((k) => !keep.has(k)).map(deleteImage));
+}

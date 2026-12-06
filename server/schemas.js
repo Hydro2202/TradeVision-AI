@@ -103,7 +103,7 @@ export const analysisSchema = {
         required: ['type', 'price', 'note'],
       },
     },
-    strategyNotes: { type: 'string', description: 'How the selected strategy was applied to this chart.' },
+    strategyNotes: { type: 'string', description: 'How the selected strategy (or each combined strategy, and how they agree) was applied to this chart.' },
     alternativeScenario: { type: 'string', description: 'What happens if the primary idea fails.' },
     checklist: {
       type: 'array',

@@ -24,14 +24,33 @@ install on your phone or desktop.
 ### Strategies
 | Strategy | What the AI looks for |
 |---|---|
-| **AI Auto** | Picks the best-fitting method and combines confluences |
+| **AI Auto** | Picks the 2–3 methods that suit the market and chart, explains why, and combines their confluences |
 | **SMC** | BOS, CHoCH, order blocks, FVGs, liquidity, premium/discount |
 | **ICT** | MSS, OTE (62–79%), PD arrays, killzones, Power of Three / AMD |
+| **Liquidity** | Buy-side / sell-side pools (equal highs/lows, old highs/lows, session and previous-day levels), which are swept vs still resting, stop hunts and traps; entries after a sweep + reversal, targeting the opposite pool |
 | **Price Action** | Support/resistance, trendlines, chart and candlestick patterns |
 | **Supply & Demand** | Fresh vs tested zones, rally-base-drop / drop-base-rally |
 | **Wyckoff** | Accumulation/distribution phases, Spring, UTAD, SOS/SOW |
 | **Fib & Elliott** | Wave counts, retracements, extensions |
 | **Indicators** | EMAs, RSI, MACD, Bollinger, volume, VWAP, divergences |
+
+**Combine strategies:** select up to **3** (e.g. SMC + Liquidity + Fib). The first one you pick leads the analysis.
+The AI runs each one, looks for confluence where they agree, lowers confidence (or says WAIT) when they conflict,
+and explains in the result what each strategy contributed.
+
+### Trading styles
+Tell the AI how you plan to hold the trade. It adapts the timeframes it reads, the stop distance, the targets,
+the expected R:R and how long the setup stays valid.
+
+| Style | Holding time | Timeframes |
+|---|---|---|
+| **Auto** | Picked from the chart's timeframe | — |
+| **Scalping** | Seconds to ~30 minutes | 1m–5m entries, 15m–1H context |
+| **Day Trading** | Minutes to hours, closed the same day | 5m–15m entries, 1H–4H bias |
+| **Swing Trade** | Days to weeks | 1H–4H entries, Daily bias |
+| **Position Trade** | Weeks to months | Daily entries, Weekly/Monthly bias |
+
+Set a default style in **Settings**.
 
 Each analysis also takes a **risk style** (conservative, balanced or aggressive), plus an optional symbol and free-text notes.
 
@@ -92,7 +111,7 @@ npm run build
 npm start
 ```
 
-Open **http://localhost:3000**.
+Open **http://localhost:3001**.
 
 **On Windows**, you can instead double-click **`Start TradeVision.bat`**. It installs, builds, starts the server and
 opens your browser. Keep the terminal window open while you use the app; closing it stops the server.
@@ -111,7 +130,7 @@ This runs the API with auto-restart and the UI with hot reload at **http://local
 |---|---|---|
 | `GEMINI_API_KEY` | — | Your Gemini key. Users can also enter their own key in **Settings**. |
 | `GEMINI_MODEL` | — | Preferred model. If it is unavailable or busy, the app falls back to `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.7-flash` → `gemini-3.5-flash`. |
-| `PORT` | `3000` | Server port |
+| `PORT` | `3001` | Server port |
 | `HOST` | `0.0.0.0` | `0.0.0.0` = reachable from other devices on your Wi-Fi; `127.0.0.1` = this computer only |
 | `APP_PASSWORD` | — | If set, users must enter this password in **Settings** before they can analyze |
 | `RATE_LIMIT_PER_MINUTE` | `8` | Max analyses per minute per IP address |
@@ -124,8 +143,10 @@ Restart the server after changing `.env`.
 
 ## Using it on your phone
 
-- **Same Wi-Fi:** open `http://<your-PC-IP>:3000` on your phone. Find your PC's IP with `ipconfig` (Windows) or
-  `ifconfig` (Mac/Linux).
+- **Same Wi-Fi:** start the server on your computer, then open **Settings → Open on your phone** and scan the QR code
+  with your phone's camera. The server also prints the phone address when it starts
+  (`On your phone (same Wi-Fi): http://<your-PC-IP>:3001`). On iPhone you can then tap Share → *Add to Home Screen*.
+  Your history and settings are stored separately on each device.
 - **Install as an app:** the site must be served over **HTTPS**. Deploy it to a Node host such as Render, Railway,
   Fly.io or a VPS:
   - build command: `npm install && npm run build`
@@ -195,7 +216,7 @@ TradeVision/
 |---|---|
 | `npm run dev` | API + UI with hot reload (port 5173) |
 | `npm run build` | Build the production app into `dist/` |
-| `npm start` | Start the server (port 3000), serving the built app |
+| `npm start` | Start the server (port 3001), serving the built app |
 | `npm run icons` | Regenerate PWA icons from `public/icons/icon.svg` |
 
 ### Tech stack

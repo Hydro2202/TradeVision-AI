@@ -4,7 +4,7 @@ import { Card, Badge, toneFor, inputCls } from '../components/ui.jsx';
 import AnalysisResult from '../components/AnalysisResult.jsx';
 import ReviewResult from '../components/ReviewResult.jsx';
 import { removeHistory, clearHistory } from '../lib/storage.js';
-import { strategyLabel } from '../lib/options.js';
+import { strategyLabel, styleLabel } from '../lib/options.js';
 import { getImage, deleteImage, clearImages } from '../lib/imagestore.js';
 
 export default function History({ items, setItems, goAnalyze }) {
@@ -23,7 +23,7 @@ export default function History({ items, setItems, goAnalyze }) {
 
   const list = useMemo(() => items.filter((h) => {
     const r = h.result || {};
-    const text = `${r.detected?.symbol} ${h.input?.symbol} ${r.detected?.market} ${strategyLabel(h.input?.strategy)}`.toLowerCase();
+    const text = `${r.detected?.symbol} ${h.input?.symbol} ${r.detected?.market} ${strategyLabel(h.input?.strategy)} ${styleLabel(h.input?.style) || ''}`.toLowerCase();
     if (q && !text.includes(q.toLowerCase())) return false;
     if (filter !== 'all' && (filter === 'review' ? h.mode !== 'review' : h.mode === 'review')) return false;
     return true;

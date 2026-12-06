@@ -27,6 +27,6 @@ export function removeHistory(id) {
 }
 export function clearHistory() { save(HISTORY_KEY, []); return []; }
 
-const DEFAULT_SETTINGS = { apiKey: '', appPassword: '', market: '', strategy: 'smc', risk: 'balanced', account: '', riskPct: '1', drawOnChart: true };
+const DEFAULT_SETTINGS = { apiKey: '', appPassword: '', market: '', strategy: 'smc', style: 'auto', risk: 'balanced', account: '', riskPct: '1', drawOnChart: true };
 export const getSettings = () => ({ ...DEFAULT_SETTINGS, ...load('tv-settings', {}) });
 export const saveSettings = (s) => save('tv-settings', s);

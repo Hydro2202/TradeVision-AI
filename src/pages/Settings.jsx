@@ -3,7 +3,8 @@ import { KeyRound, Moon, Sun, SlidersHorizontal, Server, Smartphone, Eye, EyeOff
 import { Card, CardTitle, Chips, Label, Badge, Toggle, inputCls } from '../components/ui.jsx';
 import { getSettings, saveSettings } from '../lib/storage.js';
 import { getHealth } from '../lib/api.js';
-import { MARKETS, STRATEGIES, RISKS } from '../lib/options.js';
+import { MARKETS, STRATEGIES, RISKS, TRADING_STYLES, MAX_STRATEGIES, toStrategyList, toggleStrategy } from '../lib/options.js';
+import PhoneAccess from '../components/PhoneAccess.jsx';
 
 export default function Settings({ theme, setTheme, install }) {
   const [s, setS] = useState(getSettings());
@@ -67,7 +68,9 @@ export default function Settings({ theme, setTheme, install }) {
       <Card>
         <CardTitle icon={SlidersHorizontal} title="Defaults" sub="Pre-selected every time you analyze" />
         <div className="space-y-4 p-5">
-          <div><Label>Strategy</Label><Chips size="sm" options={STRATEGIES} value={s.strategy} onChange={(v) => update({ strategy: v })} /></div>
+          <div><Label>Trading style</Label><Chips size="sm" options={TRADING_STYLES} value={s.style} onChange={(v) => update({ style: v })} /></div>
+          <div><Label hint={`up to ${MAX_STRATEGIES}`}>Strategy</Label><Chips size="sm" options={STRATEGIES} value={toStrategyList(s.strategy)}
+            onChange={(v) => update({ strategy: toggleStrategy(s.strategy, v).join(',') })} /></div>
           <div><Label>Market</Label><Chips size="sm" options={MARKETS} value={s.market} onChange={(v) => update({ market: v })} /></div>
           <div><Label>Risk style</Label><Chips size="sm" options={RISKS} value={s.risk} onChange={(v) => update({ risk: v })} /></div>
           <div className="flex items-center gap-3 rounded-xl border border-line p-3">
@@ -82,6 +85,7 @@ export default function Settings({ theme, setTheme, install }) {
       </Card>
 
       <div className="space-y-4">
+        {!install.standalone && <PhoneAccess health={health} />}
         <Card>
           <CardTitle icon={theme === 'dark' ? Moon : Sun} title="Appearance" />
           <div className="p-5">

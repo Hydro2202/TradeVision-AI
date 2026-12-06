@@ -1,5 +1,8 @@
 export const STRATEGIES = {
-  auto: 'Choose the most fitting methodology for this chart (SMC/ICT, price action, supply & demand, indicators) and combine confluences.',
+  auto: `Choose the 2-3 methodologies that suit THIS market and chart best (SMC, ICT, liquidity, price action, supply & demand,
+Wyckoff, Fibonacci, indicators). Consider the market type (crypto, forex, stocks, gold), volatility, whether it is trending or
+ranging, and what is visible on the chart. Combine their confluences, and start strategyNotes by naming the methodologies you
+chose and why they fit this market.`,
   smc: `Smart Money Concepts (SMC): identify swing highs/lows, Break of Structure (BOS), Change of Character (CHoCH),
 order blocks (last opposing candle before displacement), Fair Value Gaps / imbalances, liquidity pools
 (equal highs/lows, trendline liquidity), inducement, liquidity sweeps, premium vs discount relative to the dealing range.
@@ -8,11 +11,48 @@ Enter from a valid POI in discount (longs) or premium (shorts) after a lower-tim
 Fair Value Gaps, Optimal Trade Entry (OTE 62%-79% Fibonacci retracement), breaker and mitigation blocks,
 Power of Three / AMD (accumulation-manipulation-distribution), killzones (London/New York) if time axis visible,
 Judas swing, buy-side/sell-side liquidity, premium/discount arrays, Silver Bullet if applicable.`,
+  liquidity: `Liquidity trading: map WHERE the resting orders (stop losses and breakout orders) sit, then trade the reaction after
+price takes them.
+Identify and label every liquidity pool on the chart:
+- Buy-side liquidity (BSL) above: equal highs (EQH), old/swing highs, previous day/week high, session highs (Asia/London), trendline highs.
+- Sell-side liquidity (SSL) below: equal lows (EQL), old/swing lows, previous day/week low, session lows, trendline lows.
+- Internal liquidity (inside the range: FVGs, minor swings) vs external liquidity (range highs/lows).
+- Which pools are already TAKEN (swept) and which are still RESTING, and which one price is most likely to draw to next.
+Setup: wait for a liquidity sweep / stop hunt (wick or close beyond the pool, then quick rejection back inside), confirm with a
+CHoCH/MSS or strong displacement in the opposite direction, enter on the retrace (FVG / order block created by the displacement).
+Stop loss beyond the sweep wick. Targets = the opposite liquidity pool (internal first, then external).
+If no pool has been swept yet, give a WAIT plan that names the pool to watch and the confirmation needed.
+Also flag liquidity traps: obvious breakouts into a pool without follow-through, and inducement before the real move.
+In keyLevels use type "Buy-side Liquidity" or "Sell-side Liquidity" for the pools and say in the note whether each is
+taken (swept) or still resting. When drawing, mark the pools with role "liquidity" (EQH/EQL/Sweep labels where they occurred).`,
   priceaction: 'Classic price action: trend structure (HH/HL, LH/LL), horizontal support/resistance, trendlines, chart patterns (flags, triangles, H&S, double tops/bottoms), candlestick patterns (engulfing, pin bars, inside bars) at key levels.',
   supplydemand: 'Supply & Demand: fresh vs tested zones, drop-base-rally / rally-base-drop, strength of departure, zone freshness, trade from untested zones with trend alignment.',
   wyckoff: 'Wyckoff: identify accumulation or distribution schematic, phases A-E, PS, SC/BC, AR, ST, Spring/UTAD, SOS/SOW, LPS/LPSY, volume confirmation if visible.',
   fibonacci: 'Fibonacci & Elliott: impulse vs corrective waves, retracement levels (38.2/50/61.8/78.6), extension targets (127.2/161.8), confluence with structure.',
   indicators: 'Indicator-based: read any visible indicators (EMAs/SMAs, RSI, MACD, Bollinger, volume, VWAP). Look for crossovers, divergences, overbought/oversold, trend filters. Combine with structure.',
+};
+
+// How the trader intends to hold the trade. Shapes timeframes, stop/target distance and how long the plan stays valid.
+export const TRADING_STYLES = {
+  auto: `Not specified: infer the most suitable style from the chart timeframe (1m-15m scalping, 15m-1H day trading,
+4H-1D swing, 1D-1W position) and state which style your plan is built for in strategyNotes.`,
+  scalping: `SCALPING (hold: seconds to ~30 minutes; execution 1m-5m, context 15m-1H).
+Use micro structure and the nearest liquidity: tight stop just beyond the most recent micro swing / entry candle, quick targets
+at the closest liquidity pools, session highs/lows or FVG fills. Realistic R:R about 1:1.5-1:3. Prefer the most liquid
+sessions (London / New York open) and warn about spread, slippage and high-impact news. Only trade in the direction of the
+15m-1H flow unless a clear sweep + CHoCH is visible. "validity" must be in minutes / a few candles.`,
+  daytrading: `DAY TRADING (hold: minutes to hours, closed before the session/day ends; execution 5m-15m, bias 1H-4H).
+Use the 1H/4H bias, prior day high/low, session ranges (Asia/London/NY), opening range and intraday liquidity.
+Stops beyond intraday swing points; targets at intraday liquidity or prior day levels, achievable within the same day.
+Typical R:R 1:2-1:3. No overnight holding. "validity" must be within the current trading session.`,
+  swing: `SWING TRADING (hold: several days to a few weeks; execution 1H-4H, bias Daily, context Weekly).
+Use daily/4H market structure, higher-timeframe order blocks / supply & demand, weekly levels and major liquidity.
+Stops beyond the daily/4H swing (wider, so mention reducing position size); targets at HTF liquidity and structure,
+R:R 1:2-1:5. Ignore lower-timeframe noise. Mention overnight/weekend gap and swap risk. "validity" in days.`,
+  position: `POSITION TRADING (hold: weeks to months; execution Daily, bias Weekly/Monthly).
+Focus on the major trend, weekly/monthly structure and key HTF zones; patient entries at major discount/premium areas.
+Wide stops beyond major structure with small position size; targets at major HTF liquidity, R:R 1:3 or more.
+Briefly note that fundamentals/macro should confirm the technical view. "validity" in weeks.`,
 };
 
 const RISK = {
@@ -37,14 +77,41 @@ Rules you always follow:
 7. Be honest about confidence. Never promise profit. Write in clear, friendly, professional English that a beginner can follow,
    but use correct terminology (briefly explained) for advanced traders.`;
 
+const STRATEGY_NAMES = {
+  smc: 'SMC', ict: 'ICT', liquidity: 'Liquidity', priceaction: 'Price Action', supplydemand: 'Supply & Demand',
+  wyckoff: 'Wyckoff', fibonacci: 'Fibonacci & Elliott', indicators: 'Indicators',
+};
+
+// One strategy, or a combination of 2-3 that the trader chose (e.g. "smc,liquidity").
+function methodologyBlock(strategy) {
+  const ids = String(strategy || 'auto').split(',').filter((id) => Object.hasOwn(STRATEGIES, id));
+  if (ids.length <= 1) return `Methodology: ${STRATEGIES[ids[0]] || STRATEGIES.auto}`;
+  const names = ids.map((id) => STRATEGY_NAMES[id] || id);
+  return `Methodologies: the trader COMBINES ${names.length} strategies: ${names.join(' + ')}. ${names[0]} is the primary framework.
+${ids.map((id, i) => `${i + 1}. ${STRATEGIES[id]}`).join('\n')}
+How to combine them:
+- Run each methodology on the chart, then look for CONFLUENCE: the best entries are where they point to the same zone and direction
+  (for example a liquidity sweep into an SMC order block that sits at a Fibonacci OTE level).
+- Use each for what it does best (e.g. structure/bias, liquidity targets, entry timing, confirmation) and say which role each played.
+- If they conflict, say so honestly, lower the confidence, and prefer WAIT or the setup where at least two agree.
+- List the agreeing factors in confluences, naming the methodology for each.
+- In strategyNotes, give a short paragraph per methodology (what it shows on this chart), then how they combine into the plan.`;
+}
+
 function contextBlock(f) {
   const lines = [
     `Market: ${f.market || 'Auto-detect'}`,
     `Symbol: ${f.symbol || 'Auto-detect from chart'}`,
     `Timeframe: ${f.timeframe || 'Auto-detect from chart'}`,
-    `Methodology: ${STRATEGIES[f.strategy] || STRATEGIES.auto}`,
+    methodologyBlock(f.strategy),
     `Risk profile: ${RISK[f.risk] || RISK.balanced}`,
+    `Trading style: ${TRADING_STYLES[f.style] || TRADING_STYLES.auto}`,
   ];
+  if (f.style && f.style !== 'auto') {
+    lines.push(`Build the entire plan (entry precision, stop distance, targets, R:R and validity) for this trading style.
+If the screenshot timeframe does not suit this style, still adapt the plan to the style, and say in risks which timeframe
+the trader should check for better precision.`);
+  }
   if (f.imageCount > 1) {
     lines.push(`There are ${f.imageCount} screenshots (likely multiple timeframes). Use the highest timeframe for bias and the lowest for entry refinement.`);
   }

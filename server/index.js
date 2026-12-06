@@ -4,14 +4,15 @@ import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 import { analysisSchema, reviewSchema, withDrawings } from './schemas.js';
-import { SYSTEM_INSTRUCTION, analysisPrompt, reviewPrompt, STRATEGIES } from './prompts.js';
+import { SYSTEM_INSTRUCTION, analysisPrompt, reviewPrompt, STRATEGIES, TRADING_STYLES } from './prompts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const env = (k, d = '') => (process.env[k] ?? d).toString().trim();
-const PORT = Number(env('PORT')) || 3000;
+const PORT = Number(env('PORT')) || 3001;
 const HOST = env('HOST', '0.0.0.0');
 const SERVER_KEY = env('GEMINI_API_KEY');
 const APP_PASSWORD = env('APP_PASSWORD');
@@ -190,11 +191,29 @@ async function runGemini({ apiKey, prompt, images, schema }) {
 
 // ---------------- Routes ----------------
 
+// Private Wi-Fi / LAN IPv4 addresses of this computer, so phones on the same network can open the app.
+const PRIVATE_IP = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+function lanAddresses() {
+  if (HOST === '127.0.0.1' || HOST === 'localhost') return [];
+  return Object.values(os.networkInterfaces()).flat()
+    .filter((a) => a && a.family === 'IPv4' && !a.internal && PRIVATE_IP.test(a.address))
+    .map((a) => a.address);
+}
+
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, serverKey: Boolean(SERVER_KEY), passwordRequired: Boolean(PASSWORD_HASH), models: MODELS });
+  res.json({
+    ok: true, serverKey: Boolean(SERVER_KEY), passwordRequired: Boolean(PASSWORD_HASH), models: MODELS,
+    lanAddresses: lanAddresses(),
+  });
 });
 
 const RISKS = new Set(['conservative', 'balanced', 'aggressive']);
+// "smc,liquidity" -> ['smc', 'liquidity']: 1-3 known strategies; "auto" (or nothing valid) means AI Auto.
+function parseStrategies(v) {
+  const ids = String(v ?? '').slice(0, 200).split(',').map((s) => s.trim())
+    .filter((id, i, a) => id && a.indexOf(id) === i && Object.hasOwn(STRATEGIES, id));
+  return !ids.length || ids.includes('auto') ? ['auto'] : ids.slice(0, 3);
+}
 const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
 
 app.post('/api/analyze', sameOrigin, rateLimit, requirePassword, upload.array('images', 3), async (req, res, next) => {
@@ -211,8 +230,9 @@ app.post('/api/analyze', sameOrigin, rateLimit, requirePassword, upload.array('i
       market: clean(b.market, 40),
       symbol: clean(b.symbol, 40),
       timeframe: clean(b.timeframe, 20),
-      strategy: Object.hasOwn(STRATEGIES, b.strategy) ? b.strategy : 'auto',
+      strategy: parseStrategies(b.strategy).join(','),
       risk: RISKS.has(b.risk) ? b.risk : 'balanced',
+      style: Object.hasOwn(TRADING_STYLES, b.style) ? b.style : 'auto',
       notes: clean(b.notes, 1500),
       userAnalysis: clean(b.userAnalysis, 6000),
       draw: b.draw === '1',
@@ -259,8 +279,17 @@ if (fs.existsSync(dist)) {
   app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
-app.listen(PORT, HOST, () => {
+app.listen(PORT, HOST, (err) => {
+  // Express 5 passes listen errors (e.g. port already in use) to this callback instead of throwing.
+  if (err) {
+    console.error(`\n  Could not start TradeVision API on ${HOST}:${PORT}: ${err.code || err.message}`);
+    if (err.code === 'EADDRINUSE') console.error(`  Port ${PORT} is used by another program. Set a different PORT in .env.`);
+    process.exit(1);
+  }
   console.log(`\n  TradeVision API running on http://localhost:${PORT}`);
+  if (fs.existsSync(dist)) {
+    for (const ip of lanAddresses()) console.log(`  On your phone (same Wi-Fi): http://${ip}:${PORT}`);
+  }
   console.log(`  Gemini key: ${SERVER_KEY ? 'loaded from .env' : 'NOT SET (users can add their own in Settings)'}`);
   console.log(`  Models: ${MODELS.join(' -> ')}`);
   console.log(`  Rate limit: ${PER_MINUTE}/min, ${PER_DAY}/day per IP · Password: ${PASSWORD_HASH ? 'ON' : 'off'}`);

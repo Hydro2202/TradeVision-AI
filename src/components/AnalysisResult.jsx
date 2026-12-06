@@ -3,7 +3,7 @@ import { Card, CardTitle, Badge, Meter, BulletList, toneFor } from './ui.jsx';
 import TradePlan from './TradePlan.jsx';
 import PositionCalc from './PositionCalc.jsx';
 import ChartAnnotator from './ChartAnnotator.jsx';
-import { strategyLabel } from '../lib/options.js';
+import { strategyLabel, styleLabel } from '../lib/options.js';
 
 export function MetaBar({ detected = {}, input = {}, model }) {
   return (
@@ -11,6 +11,7 @@ export function MetaBar({ detected = {}, input = {}, model }) {
       <span className="text-lg font-bold">{detected.symbol || input.symbol || 'Chart'}</span>
       {(detected.timeframe || input.timeframe) && <Badge tone="brand">{detected.timeframe || input.timeframe}</Badge>}
       {(detected.market || input.market) && <Badge>{detected.market || input.market}</Badge>}
+      {input.style && input.style !== 'auto' && <Badge tone="brand">{styleLabel(input.style)}</Badge>}
       {input.strategy && <Badge>{strategyLabel(input.strategy)}</Badge>}
       {detected.currentPrice && <span className="num text-muted">Last ≈ {detected.currentPrice}</span>}
       {model && <span className="ml-auto text-xs text-muted">via {model}</span>}

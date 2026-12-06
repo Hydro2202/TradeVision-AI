@@ -66,7 +66,7 @@ export default function App() {
             </button>
           )}
           <div className="rounded-xl bg-gradient-to-br from-brand/12 to-brand-2/10 p-3.5 text-xs leading-relaxed text-muted">
-            <b className="text-text">Strategies:</b> SMC · ICT · Price Action · Supply & Demand · Wyckoff · Fibonacci · Indicators
+            <b className="text-text">Strategies:</b> SMC · ICT · Liquidity · Price Action · Supply & Demand · Wyckoff · Fibonacci · Indicators
           </div>
         </div>
       </aside>

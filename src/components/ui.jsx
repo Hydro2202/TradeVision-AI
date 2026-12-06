@@ -55,7 +55,7 @@ export function Chips({ options, value, onChange, size = 'md' }) {
       {options.map((o) => {
         const id = typeof o === 'string' ? o : o.id;
         const label = typeof o === 'string' ? (o || 'Auto') : o.label;
-        const active = value === id;
+        const active = Array.isArray(value) ? value.includes(id) : value === id;
         return (
           <button
             key={id || 'auto'}

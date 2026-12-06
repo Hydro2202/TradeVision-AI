@@ -5,7 +5,7 @@ import Loader from '../components/Loader.jsx';
 import AnalysisResult from '../components/AnalysisResult.jsx';
 import ReviewResult from '../components/ReviewResult.jsx';
 import { Card, Chips, Label, Toggle, inputCls } from '../components/ui.jsx';
-import { MARKETS, STRATEGIES, TIMEFRAMES, RISKS } from '../lib/options.js';
+import { MARKETS, STRATEGIES, TIMEFRAMES, RISKS, TRADING_STYLES, MAX_STRATEGIES, toStrategyList, toggleStrategy, strategyLabel } from '../lib/options.js';
 import { analyzeChart } from '../lib/api.js';
 import { addHistory, getSettings, saveSettings } from '../lib/storage.js';
 import { putImage, pruneImages } from '../lib/imagestore.js';
@@ -19,7 +19,8 @@ export default function Workspace({ mode, active, onSaved }) {
   const defaults = getSettings();
   const [images, setImages] = useState([]);
   const [market, setMarket] = useState(defaults.market || '');
-  const [strategy, setStrategy] = useState(defaults.strategy || 'smc');
+  const [strategies, setStrategies] = useState(() => toStrategyList(defaults.strategy || 'smc'));
+  const [style, setStyle] = useState(defaults.style || 'auto');
   const [timeframe, setTimeframe] = useState('');
   const [risk, setRisk] = useState(defaults.risk || 'balanced');
   const [symbol, setSymbol] = useState('');
@@ -50,7 +51,7 @@ export default function Workspace({ mode, active, onSaved }) {
       const data = await analyzeChart({
         images,
         signal: abortRef.current.signal,
-        fields: { mode, market, strategy, timeframe, risk, symbol, notes, draw: draw ? '1' : '0', userAnalysis: isReview ? userAnalysis : '' },
+        fields: { mode, market, strategy: strategies.join(','), style, timeframe, risk, symbol, notes, draw: draw ? '1' : '0', userAnalysis: isReview ? userAnalysis : '' },
       });
       const entry = { id: crypto.randomUUID?.() || String(Date.now()), at: Date.now(), thumb: images[0]?.thumb, ...data };
       setResult(entry);
@@ -111,16 +112,41 @@ export default function Workspace({ mode, active, onSaved }) {
       <div className="space-y-4">
         <Card className="space-y-5 p-5">
           <div>
-            <Label>{isReview ? '3.' : '2.'} Strategy</Label>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
-              {STRATEGIES.map((s) => (
-                <button key={s.id} type="button" onClick={() => setStrategy(s.id)}
-                  className={`rounded-xl border p-2.5 text-left transition ${strategy === s.id ? 'border-brand bg-brand/10 ring-2 ring-brand/15' : 'border-line hover:border-muted/40'}`}>
-                  <div className={`text-sm font-semibold ${strategy === s.id ? 'text-brand' : ''}`}>{s.label}</div>
-                  <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted">{s.desc}</div>
+            <Label hint="How long you plan to hold">{isReview ? '3.' : '2.'} Trading style</Label>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+              {TRADING_STYLES.map((s) => (
+                <button key={s.id} type="button" onClick={() => setStyle(s.id)} aria-pressed={style === s.id}
+                  className={`rounded-xl border p-2.5 text-left transition ${s.id === 'auto' ? 'col-span-2 sm:col-span-1 lg:col-span-2 xl:col-span-1' : ''} ${style === s.id ? 'border-brand bg-brand/10 ring-2 ring-brand/15' : 'border-line hover:border-muted/40'}`}>
+                  <div className={`text-sm font-semibold ${style === s.id ? 'text-brand' : ''}`}>{s.label}</div>
+                  <div className="mt-0.5 text-[11px] leading-snug text-muted">{s.desc}</div>
                 </button>
               ))}
             </div>
+          </div>
+          <div>
+            <Label hint={`Pick 1-${MAX_STRATEGIES} to combine`}>{isReview ? '4.' : '3.'} Strategy</Label>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+              {STRATEGIES.map((s) => {
+                const on = strategies.includes(s.id);
+                const full = !on && s.id !== 'auto' && strategies.length >= MAX_STRATEGIES && !strategies.includes('auto');
+                return (
+                  <button key={s.id} type="button" onClick={() => setStrategies((cur) => toggleStrategy(cur, s.id))} aria-pressed={on}
+                    title={full ? `You can combine up to ${MAX_STRATEGIES} strategies. Remove one first.` : s.desc}
+                    className={`relative rounded-xl border p-2.5 text-left transition ${s.id === 'auto' ? 'col-span-2 sm:col-span-4 lg:col-span-2 xl:col-span-4' : ''} ${on ? 'border-brand bg-brand/10 ring-2 ring-brand/15' : 'border-line hover:border-muted/40'} ${full ? 'opacity-45' : ''}`}>
+                    {on && s.id !== 'auto' && strategies.length > 1 && (
+                      <span className="num absolute right-2 top-2 grid size-4.5 place-items-center rounded-full bg-brand text-[10px] font-bold text-white">{strategies.indexOf(s.id) + 1}</span>
+                    )}
+                    <div className={`pr-5 text-sm font-semibold ${on ? 'text-brand' : ''}`}>{s.label}</div>
+                    <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted">{s.id === 'auto' ? 'AI picks the best mix of methods for this market' : s.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+            {strategies.length > 1 && (
+              <p className="mt-2 text-xs text-muted">
+                Combining <b className="text-text">{strategyLabel(strategies)}</b>: the AI looks for setups where they agree. #1 leads the analysis.
+              </p>
+            )}
           </div>
           <div>
             <Label>Market</Label>

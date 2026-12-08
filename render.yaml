@@ -18,3 +18,12 @@ services:
         sync: false
       - key: TRUST_PROXY
         value: "1"
+      # Accounts and synced history are stored in a SQLite file in DATA_DIR.
+      # The free plan's filesystem is wiped on every deploy and restart, so accounts would be lost.
+      # To keep them: switch to a paid plan, uncomment the disk below and set DATA_DIR to its mount path.
+      # - key: DATA_DIR
+      #   value: /var/data
+    # disk:
+    #   name: tradevision-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

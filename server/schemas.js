@@ -210,3 +210,100 @@ export const withDrawings = (schema) => ({
   properties: { ...schema.properties, drawings: drawingsSchema },
   required: [...schema.required, 'drawings'],
 });
+
+// ---- Confirmation chart: a new screenshot compared with an earlier analysis ----
+export const confirmSchema = {
+  type: 'object',
+  properties: {
+    chartReadable: { type: 'boolean' },
+    readabilityNote: { type: 'string' },
+    detected,
+    status: { type: 'string', enum: ['Confirmed', 'Partially Confirmed', 'Not Confirmed', 'Invalidated'] },
+    score: { type: 'integer', minimum: 0, maximum: 100, description: 'How strongly the new chart confirms the earlier plan.' },
+    summary: { type: 'string', description: '2-4 sentences: what the new chart shows and how it relates to the earlier plan.' },
+    previousBias: direction,
+    newBias: bias,
+    trendAlignment: { type: 'string', description: 'How the trend on the new chart lines up with the earlier one (timeframes, structure).' },
+    confirmations: { type: 'array', items: { type: 'string' }, description: 'What on the new chart supports the plan.' },
+    conflicts: { type: 'array', items: { type: 'string' }, description: 'What on the new chart argues against the plan.' },
+    whatChanged: { type: 'string', description: 'What price did / what changed since the earlier analysis.' },
+    recommendation: { type: 'string', description: 'What the trader should do now, in one or two sentences.' },
+    updatedPlan: tradePlan,
+  },
+  required: [
+    'chartReadable', 'readabilityNote', 'detected', 'status', 'score', 'summary', 'previousBias', 'newBias',
+    'trendAlignment', 'confirmations', 'conflicts', 'whatChanged', 'recommendation', 'updatedPlan',
+  ],
+};
+
+// ---- Futures / leverage details (only when the trader trades futures) ----
+export const futuresSchema = {
+  type: 'object',
+  description: 'Leverage risk for the trade plan at the leverage the trader chose.',
+  properties: {
+    liquidationPrice: { type: 'string', description: 'Estimated liquidation price for the entry at the chosen leverage (isolated margin). "" if no trade.' },
+    maxSafeLeverage: { type: 'string', description: 'Highest leverage that keeps liquidation safely beyond the stop loss, e.g. "15x".' },
+    recommendedLeverage: { type: 'string', description: 'Leverage you recommend for this setup, e.g. "5x".' },
+    leverageOk: { type: 'boolean', description: 'false if the chosen leverage is too high for this stop distance.' },
+    advice: { type: 'string', description: '2-4 sentences of practical leverage / margin / funding advice for this setup.' },
+  },
+  required: ['liquidationPrice', 'maxSafeLeverage', 'recommendedLeverage', 'leverageOk', 'advice'],
+};
+
+export const withFutures = (schema) => ({
+  ...schema,
+  properties: { ...schema.properties, futures: futuresSchema },
+  required: [...schema.required, 'futures'],
+});
+
+// ---- Professional pattern reading + news check (added to every mode) ----
+export const patternsSchema = {
+  type: 'array',
+  description: 'Trend, chart and candlestick patterns clearly visible on the chart (most important first, max 8).',
+  items: {
+    type: 'object',
+    properties: {
+      category: { type: 'string', enum: ['Trend', 'Chart pattern', 'Candlestick', 'Price reaction', 'Momentum'] },
+      name: { type: 'string', description: 'e.g. "Bull flag", "Bearish engulfing", "Higher highs & higher lows", "Double bottom"' },
+      status: { type: 'string', enum: ['Completed', 'Forming', 'Failed'] },
+      location: { type: 'string', description: 'Where on the chart, in plain words, with prices when possible.' },
+      implication: { type: 'string', description: 'What it means for the trade (and measured-move target if any).' },
+      sentiment: direction,
+    },
+    required: ['category', 'name', 'status', 'location', 'implication', 'sentiment'],
+  },
+};
+
+export const newsSchema = {
+  type: 'object',
+  description: 'Recent news and upcoming events for this instrument, from Google Search.',
+  properties: {
+    checked: { type: 'boolean', description: 'true only if you actually searched the web for this instrument.' },
+    summary: { type: 'string', description: '1-3 sentences: the news backdrop and how it affects this setup.' },
+    sentiment: direction,
+    items: {
+      type: 'array',
+      description: 'Up to 6 relevant headlines or scheduled events. Only items found in search results.',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          date: { type: 'string', description: 'Date or time of the news / event, e.g. "2026-12-10 14:30 UTC" or "2 days ago".' },
+          source: { type: 'string', description: 'Publisher name.' },
+          kind: { type: 'string', enum: ['Headline', 'Scheduled event'] },
+          impact: { type: 'string', enum: ['High', 'Medium', 'Low'] },
+          sentiment: direction,
+        },
+        required: ['title', 'date', 'source', 'kind', 'impact', 'sentiment'],
+      },
+    },
+    tradeImpact: { type: 'string', description: 'What the trader should do about the news (e.g. wait until after CPI, reduce size).' },
+  },
+  required: ['checked', 'summary', 'sentiment', 'items', 'tradeImpact'],
+};
+
+export const withInsights = (schema) => ({
+  ...schema,
+  properties: { ...schema.properties, patterns: patternsSchema, news: newsSchema },
+  required: [...schema.required, 'patterns', 'news'],
+});

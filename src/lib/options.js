@@ -58,3 +58,19 @@ export function toggleStrategy(list, id) {
 export const strategyLabel = (v) => toStrategyList(v)
   .map((id) => STRATEGIES.find((s) => s.id === id)?.label)
   .join(' + ');
+
+export const TRADE_TYPES = [
+  { id: 'auto', label: 'Not set', desc: 'Long or short, no leverage assumed' },
+  { id: 'spot', label: 'Spot', desc: 'Buy and hold the asset · no shorts, no leverage' },
+  { id: 'futures', label: 'Futures', desc: 'Long or short with leverage · liquidation risk' },
+];
+export const LEVERAGE_PRESETS = [2, 3, 5, 10, 20, 50, 100];
+export const MAX_LEVERAGE = 125;
+export const clampLeverage = (v) => Math.min(MAX_LEVERAGE, Math.max(1, Math.round(Number(v) || 1)));
+
+// "Spot", "Futures 20x", or '' when not set.
+export function tradeTypeLabel(input = {}) {
+  if (input.tradeType === 'spot') return 'Spot';
+  if (input.tradeType === 'futures') return `Futures ${input.leverage || 1}x`;
+  return '';
+}

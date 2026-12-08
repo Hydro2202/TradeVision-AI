@@ -29,9 +29,13 @@ export const getImage = (id) => run('readonly', (s) => s.get(id)).catch(() => nu
 export const deleteImage = (id) => run('readwrite', (s) => s.delete(id)).catch(() => {});
 export const clearImages = () => run('readwrite', (s) => s.clear()).catch(() => {});
 
+// Keys: "<entry id>" for the main chart, "<entry id>.<confirmation id>" for confirmation charts.
+export const entryImageKeys = (entry) => [entry.id, ...(entry.confirmations || []).map((c) => `${entry.id}.${c.id}`)];
+export const deleteEntryImages = (entry) => Promise.all(entryImageKeys(entry).map(deleteImage));
+
 // Remove images whose history entry no longer exists.
 export async function pruneImages(keepIds) {
   const keys = (await run('readonly', (s) => s.getAllKeys()).catch(() => [])) || [];
   const keep = new Set(keepIds);
-  await Promise.all(keys.filter((k) => !keep.has(k)).map(deleteImage));
+  await Promise.all(keys.filter((k) => !keep.has(String(k).split('.')[0])).map(deleteImage));
 }

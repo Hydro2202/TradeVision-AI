@@ -5,8 +5,10 @@ import { getSettings, saveSettings } from '../lib/storage.js';
 import { getHealth } from '../lib/api.js';
 import { MARKETS, STRATEGIES, RISKS, TRADING_STYLES, MAX_STRATEGIES, toStrategyList, toggleStrategy } from '../lib/options.js';
 import PhoneAccess from '../components/PhoneAccess.jsx';
+import AccountCard from '../components/AccountCard.jsx';
+import TradeTypePicker from '../components/TradeTypePicker.jsx';
 
-export default function Settings({ theme, setTheme, install }) {
+export default function Settings({ theme, setTheme, install, session }) {
   const [s, setS] = useState(getSettings());
   const [show, setShow] = useState(false);
   const [health, setHealth] = useState(undefined);
@@ -15,6 +17,8 @@ export default function Settings({ theme, setTheme, install }) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <div id="account" className="scroll-mt-24"><AccountCard session={session} health={health} /></div>
+
       <Card>
         <CardTitle icon={KeyRound} title="Gemini API key" sub="Optional if the server already has a key" />
         <div className="space-y-3 p-5">
@@ -60,7 +64,7 @@ export default function Settings({ theme, setTheme, install }) {
           <div className="space-y-2 p-5">
             <input type="password" className={inputCls} placeholder="Password" value={s.appPassword}
               onChange={(e) => update({ appPassword: e.target.value })} autoComplete="current-password" />
-            <p className="text-xs text-muted">Stored only in this browser.</p>
+            <p className="text-xs text-muted">Stored only in this browser. Needed to create an account; once you are signed in, you don't need it.</p>
           </div>
         </Card>
       )}
@@ -73,6 +77,11 @@ export default function Settings({ theme, setTheme, install }) {
             onChange={(v) => update({ strategy: toggleStrategy(s.strategy, v).join(',') })} /></div>
           <div><Label>Market</Label><Chips size="sm" options={MARKETS} value={s.market} onChange={(v) => update({ market: v })} /></div>
           <div><Label>Risk style</Label><Chips size="sm" options={RISKS} value={s.risk} onChange={(v) => update({ risk: v })} /></div>
+          <div>
+            <Label>Spot or futures</Label>
+            <TradeTypePicker compact tradeType={s.tradeType} setTradeType={(v) => update({ tradeType: v })}
+              leverage={s.leverage} setLeverage={(v) => update({ leverage: v })} />
+          </div>
           <div className="flex items-center gap-3 rounded-xl border border-line p-3">
             <PenLine size={17} className="shrink-0 text-brand" />
             <div className="min-w-0 flex-1">

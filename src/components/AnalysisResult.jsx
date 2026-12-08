@@ -3,7 +3,9 @@ import { Card, CardTitle, Badge, Meter, BulletList, toneFor } from './ui.jsx';
 import TradePlan from './TradePlan.jsx';
 import PositionCalc from './PositionCalc.jsx';
 import ChartAnnotator from './ChartAnnotator.jsx';
-import { strategyLabel, styleLabel } from '../lib/options.js';
+import LeverageCard from './LeverageCard.jsx';
+import Insights from './Insights.jsx';
+import { strategyLabel, styleLabel, tradeTypeLabel } from '../lib/options.js';
 
 export function MetaBar({ detected = {}, input = {}, model }) {
   return (
@@ -12,6 +14,7 @@ export function MetaBar({ detected = {}, input = {}, model }) {
       {(detected.timeframe || input.timeframe) && <Badge tone="brand">{detected.timeframe || input.timeframe}</Badge>}
       {(detected.market || input.market) && <Badge>{detected.market || input.market}</Badge>}
       {input.style && input.style !== 'auto' && <Badge tone="brand">{styleLabel(input.style)}</Badge>}
+      {tradeTypeLabel(input) && <Badge tone={input.tradeType === 'futures' ? 'wait' : 'muted'}>{tradeTypeLabel(input)}</Badge>}
       {input.strategy && <Badge>{strategyLabel(input.strategy)}</Badge>}
       {detected.currentPrice && <span className="num text-muted">Last ≈ {detected.currentPrice}</span>}
       {model && <span className="ml-auto text-xs text-muted">via {model}</span>}
@@ -76,6 +79,9 @@ export default function AnalysisResult({ data, thumb, image }) {
         </div>
       </div>
 
+      <LeverageCard plan={r.signal} input={data.input} futures={r.futures} />
+      <Insights r={r} />
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardTitle icon={Layers} title="Confluences found" sub={`${r.confluences?.length || 0} signals`} />
@@ -135,7 +141,9 @@ export default function AnalysisResult({ data, thumb, image }) {
         <p className="whitespace-pre-line p-5 pt-3 text-sm leading-relaxed">{r.strategyNotes}</p>
       </Card>
 
-      {r.signal?.action !== 'WAIT' && r.signal?.stopLoss && <PositionCalc plan={r.signal} />}
+      {r.signal?.action !== 'WAIT' && r.signal?.stopLoss && (
+        <PositionCalc plan={r.signal} leverage={data.input?.tradeType === 'futures' ? data.input.leverage : 0} />
+      )}
     </div>
   );
 }

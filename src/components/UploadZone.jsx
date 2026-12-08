@@ -2,9 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus, UploadCloud, X, Clipboard } from 'lucide-react';
 import { prepareImage } from '../lib/image.js';
 
-const MAX = 3;
-
-export default function UploadZone({ images, setImages, onError, active = true }) {
+export default function UploadZone({ images, setImages, onError, active = true, max: MAX = 3, title = 'Drop your chart screenshot here' }) {
   const fileRef = useRef(null);
   const camRef = useRef(null);
   const [drag, setDrag] = useState(false);
@@ -13,12 +11,12 @@ export default function UploadZone({ images, setImages, onError, active = true }
     const list = [...files].filter((f) => f.type.startsWith('image/'));
     if (!list.length) return;
     const room = MAX - images.length;
-    if (room <= 0) return onError?.(`You can upload up to ${MAX} charts (e.g. 4H + 1H + 15m).`);
+    if (room <= 0) return onError?.(`You can upload up to ${MAX} chart${MAX > 1 ? 's (e.g. 4H + 1H + 15m)' : ''}.`);
     try {
       const prepared = await Promise.all(list.slice(0, room).map(prepareImage));
       setImages((prev) => [...prev, ...prepared].slice(0, MAX));
     } catch (e) { onError?.(e.message); }
-  }, [images.length, setImages, onError]);
+  }, [images.length, setImages, onError, MAX]);
 
   // Ctrl+V / Cmd+V paste a screenshot anywhere on the page
   useEffect(() => {
@@ -50,9 +48,9 @@ export default function UploadZone({ images, setImages, onError, active = true }
         <div className="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-brand/15 to-brand-2/15 text-brand transition group-hover:scale-105">
           <UploadCloud size={26} />
         </div>
-        <p className="font-semibold">Drop your chart screenshot here</p>
+        <p className="font-semibold">{title}</p>
         <p className="mt-1 text-sm text-muted">
-          or tap to browse · <span className="hidden md:inline">paste with <kbd className="rounded border border-line px-1 text-xs">Ctrl</kbd>+<kbd className="rounded border border-line px-1 text-xs">V</kbd> · </span>up to {MAX} timeframes
+          or tap to browse · <span className="hidden md:inline">paste with <kbd className="rounded border border-line px-1 text-xs">Ctrl</kbd>+<kbd className="rounded border border-line px-1 text-xs">V</kbd> · </span>{MAX > 1 ? `up to ${MAX} timeframes` : 'one chart'}
         </p>
         <div className="mt-4 flex flex-wrap justify-center gap-2" onClick={(e) => e.stopPropagation()}>
           <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm font-medium hover:border-brand/50">
@@ -79,7 +77,7 @@ export default function UploadZone({ images, setImages, onError, active = true }
             <Clipboard size={16} /> Paste
           </button>
         </div>
-        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+        <input ref={fileRef} type="file" accept="image/*" multiple={MAX > 1} hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
         <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
       </div>
 

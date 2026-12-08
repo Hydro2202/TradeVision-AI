@@ -3,6 +3,8 @@ import { Card, CardTitle, Badge, Ring, Meter, BulletList, toneFor } from './ui.j
 import TradePlan from './TradePlan.jsx';
 import { MetaBar, ReadabilityWarning } from './AnalysisResult.jsx';
 import ChartAnnotator from './ChartAnnotator.jsx';
+import LeverageCard from './LeverageCard.jsx';
+import Insights from './Insights.jsx';
 
 const SEV = { High: 'sell', Medium: 'wait', Low: 'muted' };
 
@@ -99,6 +101,8 @@ export default function ReviewResult({ data, thumb, image }) {
           </Card>
         </div>
       </div>
+      <LeverageCard plan={r.improvedPlan} input={data.input} futures={r.futures} />
+      <Insights r={r} />
     </div>
   );
 }

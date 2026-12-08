@@ -5,16 +5,19 @@ import Loader from '../components/Loader.jsx';
 import AnalysisResult from '../components/AnalysisResult.jsx';
 import ReviewResult from '../components/ReviewResult.jsx';
 import { Card, Chips, Label, Toggle, inputCls } from '../components/ui.jsx';
-import { MARKETS, STRATEGIES, TIMEFRAMES, RISKS, TRADING_STYLES, MAX_STRATEGIES, toStrategyList, toggleStrategy, strategyLabel } from '../lib/options.js';
+import TradeTypePicker from '../components/TradeTypePicker.jsx';
+import FollowUps from '../components/FollowUps.jsx';
+import { MARKETS, STRATEGIES, TIMEFRAMES, RISKS, TRADING_STYLES, MAX_STRATEGIES, toStrategyList, toggleStrategy, strategyLabel, clampLeverage } from '../lib/options.js';
 import { analyzeChart } from '../lib/api.js';
-import { addHistory, getSettings, saveSettings } from '../lib/storage.js';
+import { getSettings, saveSettings, getHistory } from '../lib/storage.js';
 import { putImage, pruneImages } from '../lib/imagestore.js';
+import { saveEntry } from '../lib/account.js';
 
 const REVIEW_PLACEHOLDER = `Example:
 EURUSD 1H — Bullish. Price swept sell-side liquidity below 1.0820 and printed a CHoCH.
 Buy limit at the 1H order block 1.0835, SL 1.0812, TP1 1.0880, TP2 1.0910 (equal highs).`;
 
-export default function Workspace({ mode, active, onSaved }) {
+export default function Workspace({ mode, active }) {
   const isReview = mode === 'review';
   const defaults = getSettings();
   const [images, setImages] = useState([]);
@@ -23,6 +26,8 @@ export default function Workspace({ mode, active, onSaved }) {
   const [style, setStyle] = useState(defaults.style || 'auto');
   const [timeframe, setTimeframe] = useState('');
   const [risk, setRisk] = useState(defaults.risk || 'balanced');
+  const [tradeType, setTradeType] = useState(defaults.tradeType || 'auto');
+  const [leverage, setLeverage] = useState(clampLeverage(defaults.leverage || 10));
   const [symbol, setSymbol] = useState('');
   const [notes, setNotes] = useState('');
   const [userAnalysis, setUserAnalysis] = useState('');
@@ -51,13 +56,17 @@ export default function Workspace({ mode, active, onSaved }) {
       const data = await analyzeChart({
         images,
         signal: abortRef.current.signal,
-        fields: { mode, market, strategy: strategies.join(','), style, timeframe, risk, symbol, notes, draw: draw ? '1' : '0', userAnalysis: isReview ? userAnalysis : '' },
+        fields: {
+          mode, market, strategy: strategies.join(','), style, timeframe, risk, symbol, notes, tradeType, leverage,
+          draw: draw ? '1' : '0', userAnalysis: isReview ? userAnalysis : '',
+        },
       });
-      const entry = { id: crypto.randomUUID?.() || String(Date.now()), at: Date.now(), thumb: images[0]?.thumb, ...data };
+      const id = crypto.randomUUID?.() || String(Date.now());
+      // Save the screenshot first, so the account sync can upload it together with the entry.
+      if (images[0]?.file) await putImage(id, images[0].file);
+      const entry = saveEntry({ id, at: Date.now(), thumb: images[0]?.thumb, ...data }, images[0]?.file ? [id] : []);
       setResult(entry);
-      const list = addHistory(entry);
-      onSaved?.(list);
-      if (images[0]?.file) putImage(entry.id, images[0].file).then(() => pruneImages(list.map((h) => h.id)));
+      pruneImages(getHistory().map((h) => h.id));
       setTimeout(() => topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     } catch (e) {
       if (e.name !== 'AbortError') setError(e.message);
@@ -87,6 +96,7 @@ export default function Workspace({ mode, active, onSaved }) {
         {isReview
           ? <ReviewResult data={result} thumb={result.thumb} image={images[0]?.preview} />
           : <AnalysisResult data={result} thumb={result.thumb} image={images[0]?.preview} />}
+        <FollowUps entry={result} onChange={setResult} active={active} />
       </div>
     );
   }
@@ -151,6 +161,10 @@ export default function Workspace({ mode, active, onSaved }) {
           <div>
             <Label>Market</Label>
             <Chips options={MARKETS} value={market} onChange={setMarket} />
+          </div>
+          <div>
+            <Label hint="Spot can't short · futures use leverage">Spot or futures</Label>
+            <TradeTypePicker tradeType={tradeType} setTradeType={setTradeType} leverage={leverage} setLeverage={setLeverage} />
           </div>
           <div>
             <Label hint="Auto reads it from the chart">Timeframe</Label>

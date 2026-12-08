@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { LineChart, SearchCheck, History as HistoryIcon, Settings as SettingsIcon, Moon, Sun, Download } from 'lucide-react';
+import { LineChart, SearchCheck, History as HistoryIcon, Settings as SettingsIcon, Moon, Sun, Download, UserRound } from 'lucide-react';
 import Workspace from './pages/Workspace.jsx';
 import History from './pages/History.jsx';
 import Settings from './pages/Settings.jsx';
-import { getHistory } from './lib/storage.js';
+import { getHistory, subscribeHistory } from './lib/storage.js';
+import { getSession, onSessionChange, syncHistory } from './lib/account.js';
 
 const NAV = [
   { id: 'analyze', label: 'Analyze', icon: LineChart, title: 'AI Chart Analysis', sub: 'Upload a screenshot — get bias, entry, stop loss and take profit.' },
   { id: 'review', label: 'Check Mine', icon: SearchCheck, title: 'Check My Analysis', sub: 'Share your own idea — the AI audits it and shows its own bias.' },
   { id: 'history', label: 'History', icon: HistoryIcon, title: 'History', sub: 'Your saved analyses on this device.' },
-  { id: 'settings', label: 'Settings', icon: SettingsIcon, title: 'Settings', sub: 'API key, defaults, appearance and install.' },
+  { id: 'settings', label: 'Settings', icon: SettingsIcon, title: 'Settings', sub: 'Account, API key, defaults, appearance and install.' },
 ];
 
 function useInstall() {
@@ -28,7 +29,19 @@ export default function App() {
   const [tab, setTab] = useState(() => (location.hash.slice(1) && NAV.some((n) => n.id === location.hash.slice(1)) ? location.hash.slice(1) : 'analyze'));
   const [theme, setThemeState] = useState(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
   const [history, setHistory] = useState(getHistory);
+  const [session, setSession] = useState(getSession);
   const install = useInstall();
+
+  // History changes from anywhere (new analysis, chat, sync from another device) update every screen.
+  useEffect(() => subscribeHistory(setHistory), []);
+  useEffect(() => onSessionChange(setSession), []);
+  // Pull this account's history from the server on start and whenever the app comes back to the foreground.
+  useEffect(() => {
+    syncHistory().catch(() => {});
+    const onVisible = () => { if (document.visibilityState === 'visible') syncHistory().catch(() => {}); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   const setTheme = (t) => {
     setThemeState(t);
@@ -37,6 +50,7 @@ export default function App() {
     try { localStorage.setItem('tv-theme', t); } catch { /* ignore */ }
   };
   const go = (id) => { setTab(id); window.scrollTo({ top: 0 }); if (location.hash !== `#${id}`) location.hash = id; };
+  const goAccount = () => { go('settings'); setTimeout(() => document.getElementById('account')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); };
   useEffect(() => {
     const h = () => { const id = location.hash.slice(1); if (NAV.some((n) => n.id === id)) setTab(id); };
     window.addEventListener('hashchange', h);
@@ -80,6 +94,13 @@ export default function App() {
               <h1 className="truncate text-lg font-bold">{page.title}</h1>
             </div>
             <div className="flex items-center gap-2">
+              <button onClick={goAccount} title={session ? `Signed in as ${session.username}` : 'Sign in to sync your history'}
+                className="flex items-center gap-2 rounded-xl border border-line bg-surface px-2.5 py-2 text-sm font-medium text-muted hover:text-text">
+                {session
+                  ? <span className="grid size-5 place-items-center rounded-full bg-brand/15 text-[11px] font-bold uppercase text-brand">{session.username[0]}</span>
+                  : <UserRound size={18} />}
+                <span className="hidden max-w-28 truncate sm:inline">{session ? session.username : 'Sign in'}</span>
+              </button>
               {install.canInstall && (
                 <button onClick={install.prompt} className="rounded-xl border border-line p-2 md:hidden" aria-label="Install app"><Download size={18} /></button>
               )}
@@ -96,10 +117,10 @@ export default function App() {
             <p className="text-sm text-muted">{page.sub}</p>
           </div>
           {/* Keep both workspaces mounted so switching tabs doesn't lose uploads / results */}
-          <div hidden={tab !== 'analyze'}><Workspace mode="analyze" active={tab === 'analyze'} onSaved={setHistory} /></div>
-          <div hidden={tab !== 'review'}><Workspace mode="review" active={tab === 'review'} onSaved={setHistory} /></div>
-          {tab === 'history' && <History items={history} setItems={setHistory} goAnalyze={() => go('analyze')} />}
-          {tab === 'settings' && <Settings theme={theme} setTheme={setTheme} install={install} />}
+          <div hidden={tab !== 'analyze'}><Workspace mode="analyze" active={tab === 'analyze'} /></div>
+          <div hidden={tab !== 'review'}><Workspace mode="review" active={tab === 'review'} /></div>
+          {tab === 'history' && <History items={history} session={session} goAnalyze={() => go('analyze')} goAccount={goAccount} />}
+          {tab === 'settings' && <Settings theme={theme} setTheme={setTheme} install={install} session={session} />}
         </main>
       </div>
 

@@ -54,8 +54,17 @@ export function removeHistory(id) {
 export function clearHistory() { history = []; return persist(); }
 
 const DEFAULT_SETTINGS = {
-  apiKey: '', appPassword: '', market: '', strategy: 'smc', style: 'auto', risk: 'balanced', account: '', riskPct: '1',
+  provider: '', apiKeys: {}, aiModels: {}, appPassword: '', market: '', strategy: 'smc', style: 'auto', risk: 'balanced', account: '', riskPct: '1',
   drawOnChart: true, tradeType: 'auto', leverage: 10,
 };
-export const getSettings = () => ({ ...DEFAULT_SETTINGS, ...load('tv-settings', {}) });
+export function getSettings() {
+  const { apiKey, ...s } = load('tv-settings', {});
+  // Older versions stored a single Gemini key.
+  if (apiKey && !s.apiKeys) { s.provider = 'gemini'; s.apiKeys = { gemini: apiKey }; }
+  return { ...DEFAULT_SETTINGS, ...s };
+}
+// The AI chosen in Settings. An empty provider means "use the server's AI".
+export function currentAI(s = getSettings()) {
+  return { provider: s.provider, key: s.apiKeys[s.provider] || '', model: s.aiModels[s.provider] || '' };
+}
 export const saveSettings = (s) => save('tv-settings', s);

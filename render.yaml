@@ -12,6 +12,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "24"
+      # To use another AI, add its key in the Render dashboard (see .env.example), e.g. OPENAI_API_KEY or ANTHROPIC_API_KEY.
       - key: GEMINI_API_KEY
         sync: false
       - key: APP_PASSWORD

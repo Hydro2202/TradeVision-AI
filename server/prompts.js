@@ -104,8 +104,8 @@ export const PRO_READING = `Before any plan, work through the chart in this orde
    the 1.0850 resistance"), and never invent a pattern to support a bias. A pattern against the higher-timeframe trend must
    lower the confidence. Report what you found in "patterns".`;
 
-// News awareness. The server enables Google Search, so the AI can check real, recent headlines.
-export const NEWS_RULES = `NEWS AND EVENTS: technicals can be overridden by news. When the symbol or market is known, use Google Search to
+// News awareness. The server enables web search, so the AI can check real, recent headlines.
+export const NEWS_RULES = `NEWS AND EVENTS: technicals can be overridden by news. When the symbol or market is known, use web search to
    check what is happening right now:
    - the latest headlines for the instrument from roughly the last 7 days;
    - scheduled high-impact events in the trade's validity window: central-bank decisions (FOMC, ECB, BoE, BoJ), CPI, NFP, PMI,
@@ -243,7 +243,7 @@ Rules:
 - Base price levels on the chart and the analysis. Do not invent new precise prices you cannot justify from the chart; if you
   suggest an adjustment, explain the structural reason.
 - If the trader trades spot, remember they cannot short. If they trade futures, keep liquidation and leverage risk in mind.
-- For news, upcoming events, fundamentals or anything the chart does not show, use Google Search and name the source and date.
+- For news, upcoming events, fundamentals or anything the chart does not show, use web search and name the source and date.
   If you cannot find it, say so honestly; never invent headlines or numbers.
 - Never promise profit. When they ask about size or leverage, remind them to risk a small fixed % of the account.
 - If the question is unrelated to trading, answer briefly and steer back to the chart.

@@ -2,15 +2,16 @@ export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-// Check real file signatures, not just the declared MIME type.
-export function looksLikeImage(buf) {
-  if (!buf || buf.length < 12) return false;
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true; // PNG
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true; // JPEG
-  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return true; // WEBP
-  if (buf.toString('ascii', 4, 8) === 'ftyp') return true; // HEIC / HEIF
-  return false;
+// The real type of an uploaded image from its file signature (the declared MIME type can be wrong), or null.
+export function imageMime(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  if (buf.toString('ascii', 4, 8) === 'ftyp') return 'image/heic'; // HEIC / HEIF
+  return null;
 }
+export const looksLikeImage = (buf) => imageMime(buf) !== null;
 
 // Strip control characters and cap the length of user-provided text.
 export const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);

@@ -6,34 +6,24 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI } from '@google/genai';
 import { analysisSchema, reviewSchema, confirmSchema, withDrawings, withFutures, withInsights } from './schemas.js';
 import {
   SYSTEM_INSTRUCTION, analysisPrompt, reviewPrompt, confirmPrompt, chatSystem, STRATEGIES, TRADING_STYLES, TRADE_TYPES,
 } from './prompts.js';
-import { HttpError, looksLikeImage, clean, makeLimiter } from './util.js';
+import { runAI, resolveAI, listModels, providerStatus, defaultModels, DEFAULT_PROVIDER, PROVIDERS } from './ai.js';
+import { HttpError, imageMime, looksLikeImage, clean, makeLimiter } from './util.js';
 import { createAccounts } from './accounts.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const env = (k, d = '') => (process.env[k] ?? d).toString().trim();
 const PORT = Number(env('PORT')) || 3001;
 const HOST = env('HOST', '0.0.0.0');
-const SERVER_KEY = env('GEMINI_API_KEY');
 const APP_PASSWORD = env('APP_PASSWORD');
 const PER_MINUTE = Number(env('RATE_LIMIT_PER_MINUTE')) || 8;
 const PER_DAY = Number(env('RATE_LIMIT_PER_DAY')) || 200;
-// Let the AI check live news with Google Search (set NEWS_SEARCH=0 to turn it off).
+// Let the AI check live news with web search (set NEWS_SEARCH=0 to turn it off).
 const NEWS_SEARCH = !/^(0|false|off|no)$/i.test(env('NEWS_SEARCH'));
 const DATA_DIR = path.resolve(env('DATA_DIR') || path.join(__dirname, '..', 'data'));
-
-// The first model is preferred; the rest are fallbacks if a model is unavailable or overloaded.
-const MODELS = [
-  ...(env('GEMINI_MODEL') ? [env('GEMINI_MODEL')] : []),
-  'gemini-3.8-flash',
-  'gemini-3.6-flash',
-  'gemini-3.7-flash',
-  'gemini-3.5-flash',
-].filter((m, i, a) => m && a.indexOf(m) === i);
 
 const app = express();
 app.disable('x-powered-by');
@@ -72,7 +62,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// Block other websites from making the browser call this API (would spend the server's Gemini quota).
+// Block other websites from making the browser call this API (would spend the server's AI quota).
 function sameOrigin(req, _res, next) {
   const origin = req.get('origin');
   if (origin) {
@@ -86,6 +76,7 @@ function sameOrigin(req, _res, next) {
 // In-memory rate limits per IP: chart analyses, chat messages and sign-in attempts.
 const rateLimit = makeLimiter({ perMinute: PER_MINUTE, perDay: PER_DAY, message: 'Too many requests. Please wait a minute before analyzing again.' });
 const chatLimit = makeLimiter({ perMinute: 15, perDay: 500, message: 'You are sending messages too fast. Please wait a moment.' });
+const modelsLimit = makeLimiter({ perMinute: 10, perDay: 300 });
 const authLimiter = makeLimiter({ perMinute: 10, perDay: 200, message: 'Too many sign-in attempts. Please wait a minute.' });
 
 // Optional shared password (APP_PASSWORD in .env) so only people you trust can use your server key.
@@ -104,7 +95,7 @@ function requirePassword(req, _res, next) {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 12 * 1024 * 1024, files: 3, fields: 20, fieldSize: 96 * 1024, parts: 25 },
+  limits: { fileSize: 12 * 1024 * 1024, files: 3, fields: 20, fieldSize: 256 * 1024, parts: 25 },
   fileFilter: (_req, file, cb) =>
     /^image\/(png|jpe?g|webp|heic|heif)$/.test(file.mimetype)
       ? cb(null, true)
@@ -116,96 +107,6 @@ const upload = multer({
 const accounts = createAccounts({ dataDir: DATA_DIR, sameOrigin, authLimiter, appPasswordOk });
 app.use('/api', accounts.authenticate);
 app.use('/api', accounts.router);
-
-// ---------------- Gemini ----------------
-
-function cleanMessage(msg) {
-  const m = String(msg).match(/"message"\s*:\s*"([^"]+)"/);
-  return (m ? m[1] : String(msg)).slice(0, 220);
-}
-
-function friendlyError(err) {
-  const status = err?.status || err?.code;
-  const msg = String(err?.message || err);
-  if (status === 400 && /API key/i.test(msg)) return new HttpError(401, 'The Gemini API key is invalid. Check it in Settings or in the .env file.');
-  if (status === 401 || status === 403) return new HttpError(401, 'The Gemini API key was rejected (invalid or missing permissions).');
-  if (status === 429) return new HttpError(429, 'Gemini rate limit / quota reached. Wait a minute and try again.');
-  if (status === 503 || status === 500) return new HttpError(503, 'Gemini is overloaded right now. Please try again in a moment.');
-  if (status === 404) return new HttpError(502, 'None of the configured Gemini models are available for your key. Set GEMINI_MODEL in .env to a current model (e.g. gemini-3.8-flash).');
-  if (err instanceof SyntaxError) return new HttpError(502, 'The AI returned an incomplete answer. Please try again.');
-  return new HttpError(502, `AI request failed: ${cleanMessage(msg)}`);
-}
-
-const imagePart = (f) => ({ inlineData: { mimeType: f.mimetype, data: f.buffer.toString('base64') } });
-
-// Web pages the AI used for its news check (from Google Search grounding).
-function sourcesOf(resp) {
-  const chunks = resp?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
-  const seen = new Set();
-  return chunks.map((c) => c?.web).filter((w) => w?.uri && /^https:\/\//.test(w.uri) && !seen.has(w.uri) && seen.add(w.uri))
-    .slice(0, 8).map((w) => ({ title: String(w.title || w.domain || 'Source').slice(0, 120), url: w.uri }));
-}
-
-// Appended to the request when live search is not available, so the AI does not make news up.
-const NO_SEARCH_JSON = '\n(Live web search is unavailable for this request: set news.checked=false, leave news.items empty, and do not invent news.)';
-const NO_SEARCH_CHAT = '\n(Live web search is unavailable right now: if asked about news, say you cannot check it at the moment and never invent headlines.)';
-const withNoSearchNote = (contents, json) => contents.map((c, i) => (
-  i === contents.length - 1 ? { ...c, parts: [...c.parts, { text: json ? NO_SEARCH_JSON : NO_SEARCH_CHAT }] } : c));
-
-// With a schema the answer is parsed JSON ({ data }); without one it is plain text ({ text }).
-// search=true lets the AI use Google Search (news check); if a model refuses tools, it is retried without search.
-// When the key has no Google Search quota left, skip search for a while instead of failing every request.
-let searchPausedUntil = 0;
-
-async function runGemini({ apiKey, contents, schema, system = SYSTEM_INSTRUCTION, temperature = 0.3, search = NEWS_SEARCH }) {
-  const wantedSearch = search;
-  if (search && Date.now() < searchPausedUntil) search = false;
-  const ai = new GoogleGenAI({ apiKey });
-  let lastErr;
-  for (const model of MODELS) {
-    for (const useSearch of search ? [true, false] : [false]) {
-      try {
-        const resp = await ai.models.generateContent({
-          model,
-          contents: wantedSearch && !useSearch ? withNoSearchNote(contents, Boolean(schema)) : contents,
-          config: {
-            systemInstruction: system,
-            temperature,
-            ...(useSearch ? { tools: [{ googleSearch: {} }] } : {}),
-            ...(schema ? { responseMimeType: 'application/json', responseJsonSchema: schema } : {}),
-          },
-        });
-        const text = resp.text;
-        if (!text) throw new HttpError(502, 'The AI returned an empty response (it may have been blocked). Try another screenshot.');
-        const sources = useSearch ? sourcesOf(resp) : [];
-        return schema ? { model, sources, data: JSON.parse(text) } : { model, sources, text: text.trim() };
-      } catch (err) {
-        // The model (or the key's plan) does not support search together with this request: try again without it.
-        if (useSearch && err?.status === 400 && /tool|search|grounding|not supported|response_mime_type|responseJsonSchema/i.test(err.message)) {
-          console.warn(`[gemini] ${model}: search not available (${cleanMessage(err.message).slice(0, 100)}) -> retrying without news search`);
-          continue;
-        }
-        // No Google Search quota left on this key: pause news search for 15 minutes and answer without it.
-        if (useSearch && err?.status === 429) {
-          searchPausedUntil = Date.now() + 15 * 60_000;
-          search = false;
-          console.warn(`[gemini] ${model}: Google Search quota exceeded -> news check paused for 15 min`);
-          continue;
-        }
-        lastErr = err;
-        break;
-      }
-    }
-    // This model failed. Try the next one when it is missing, unsupported or temporarily overloaded.
-    const status = lastErr?.status;
-    if (status === 404 || status === 500 || status === 503 || (status === 400 && /model|not supported|responseJsonSchema/i.test(lastErr.message))) {
-      console.warn(`[gemini] ${model} failed (${status}): ${cleanMessage(lastErr.message).slice(0, 120)} -> trying next model`);
-      continue;
-    }
-    throw lastErr instanceof HttpError ? lastErr : friendlyError(lastErr);
-  }
-  throw friendlyError(lastErr);
-}
 
 // ---------------- Routes ----------------
 
@@ -220,7 +121,8 @@ function lanAddresses() {
 
 app.get('/api/health', (_req, res) => {
   res.json({
-    ok: true, serverKey: Boolean(SERVER_KEY), passwordRequired: Boolean(PASSWORD_HASH), models: MODELS, accounts: true,
+    ok: true, passwordRequired: Boolean(PASSWORD_HASH), accounts: true,
+    provider: DEFAULT_PROVIDER, providers: providerStatus(), models: defaultModels(),
     lanAddresses: lanAddresses(),
   });
 });
@@ -235,19 +137,36 @@ function parseStrategies(v) {
 }
 const parseLeverage = (v) => Math.min(125, Math.max(1, Math.round(Number(v) || 1)));
 
-function apiKeyFor(req) {
-  const apiKey = clean(req.get('x-gemini-key'), 200).trim() || SERVER_KEY;
-  if (!apiKey) throw new HttpError(401, 'No Gemini API key configured. Add GEMINI_API_KEY to the .env file or paste your key in Settings.');
-  return apiKey;
+// The AI chosen in Settings (provider, own key, model), or the server's default.
+function aiFor(req) {
+  const model = clean(req.get('x-ai-model'), 120).trim();
+  if (model && !/^[\w.:/@~-]+$/.test(model)) throw new HttpError(400, 'That model name is not valid. Check it in Settings → AI provider.');
+  return resolveAI({ provider: clean(req.get('x-ai-provider'), 20).trim(), key: clean(req.get('x-ai-key'), 400).trim(), model });
 }
+
+function toAIImage(buf, ai) {
+  const mime = imageMime(buf);
+  if (!mime) throw new HttpError(400, 'One of the files is not a valid image.');
+  if (mime === 'image/heic' && ai.provider !== 'gemini') throw new HttpError(400, `${PROVIDERS[ai.provider].label} cannot read HEIC photos. Upload a PNG or JPG.`);
+  return { mime, data: buf.toString('base64') };
+}
+
+// Models available for the user's own key ("Test key" in Settings).
+app.post('/api/models', sameOrigin, modelsLimit, requirePassword, async (req, res, next) => {
+  try {
+    const ai = aiFor(req);
+    if (!ai.ownKey) throw new HttpError(400, 'Paste your API key first.');
+    res.json({ provider: ai.provider, models: await listModels(ai) });
+  } catch (err) { next(err); }
+});
 
 // mode: analyze (new trade plan) · review (check the trader's own idea) · confirm (compare a new chart with an earlier analysis)
 app.post('/api/analyze', sameOrigin, rateLimit, requirePassword, upload.array('images', 3), async (req, res, next) => {
   try {
-    const apiKey = apiKeyFor(req);
+    const ai = aiFor(req);
     const images = req.files || [];
     if (!images.length) throw new HttpError(400, 'Please upload at least one chart screenshot.');
-    if (!images.every((f) => looksLikeImage(f.buffer))) throw new HttpError(400, 'One of the files is not a valid image.');
+    const pictures = images.map((f) => toAIImage(f.buffer, ai));
 
     const b = req.body || {};
     const mode = MODES.has(b.mode) ? b.mode : 'analyze';
@@ -280,43 +199,43 @@ app.post('/api/analyze', sameOrigin, rateLimit, requirePassword, upload.array('i
     if (fields.draw) schema = withDrawings(schema);
 
     const started = Date.now();
-    const { model, data, sources } = await runGemini({
-      apiKey,
+    const { model, data, sources } = await runAI({
+      ai,
       schema,
-      contents: [{ role: 'user', parts: [...images.map(imagePart), { text: prompt }] }],
+      system: SYSTEM_INSTRUCTION,
+      search: NEWS_SEARCH,
+      temperature: 0.3,
+      messages: [{ role: 'user', text: prompt, images: pictures }],
     });
     const { previous: _previous, ...input } = fields;
-    if (data && typeof data === 'object') data.newsSources = sources;
+    data.newsSources = sources;
     res.json({ mode, model, ms: Date.now() - started, input, result: data });
   } catch (err) {
     next(err);
   }
 });
 
-// Follow-up questions about an analysis. The client sends the analysis as context, the chat so far,
-// and the chart screenshot(s) so the AI can look at the chart again.
-app.post('/api/chat', sameOrigin, chatLimit, requirePassword, upload.array('images', 2), async (req, res, next) => {
+// Follow-up questions about an analysis: { context, messages: [{ role, text }], images: [base64] }.
+// Plain JSON, not a file upload: some browsers (Safari) cut off uploads of screenshots read back from browser storage.
+app.post('/api/chat', sameOrigin, chatLimit, requirePassword, express.json({ limit: '24mb' }), async (req, res, next) => {
   try {
-    const apiKey = apiKeyFor(req);
-    const images = (req.files || []).filter((f) => looksLikeImage(f.buffer));
+    const ai = aiFor(req);
     const b = req.body || {};
-    let messages;
-    try { messages = JSON.parse(String(b.messages || '[]')); } catch { messages = null; }
-    if (!Array.isArray(messages)) throw new HttpError(400, 'Invalid chat messages.');
-    messages = messages.slice(-24)
+    if (!Array.isArray(b.messages)) throw new HttpError(400, 'The app was updated. Reload the page and send your question again.');
+    const messages = b.messages.slice(-24)
       .map((m) => ({ role: m?.role === 'model' ? 'model' : 'user', text: clean(m?.text, 4000).trim() }))
       .filter((m) => m.text);
     while (messages.length && messages[0].role !== 'user') messages.shift();
     if (!messages.length || messages.at(-1).role !== 'user') throw new HttpError(400, 'Type a question first.');
+    // A screenshot that cannot be read is skipped: the analysis text is still enough to answer.
+    messages[0].images = (Array.isArray(b.images) ? b.images : []).slice(0, 2)
+      .map((d) => Buffer.from(String(d), 'base64')).filter(looksLikeImage).map((buf) => toAIImage(buf, ai));
 
-    const contents = messages.map((m, i) => ({
-      role: m.role,
-      parts: [...(i === 0 ? images.map(imagePart) : []), { text: m.text }],
-    }));
-    const { model, text, sources } = await runGemini({
-      apiKey,
-      contents,
+    const { model, text, sources } = await runAI({
+      ai,
+      messages,
       system: chatSystem(clean(b.context, 60000)),
+      search: NEWS_SEARCH,
       temperature: 0.5,
     });
     res.json({ model, reply: text.slice(0, 8000), sources });
@@ -333,8 +252,9 @@ app.use((err, _req, res, _next) => {
     : err instanceof multer.MulterError ? new HttpError(400, err.code === 'LIMIT_FILE_SIZE' ? 'Image is too large (max 12 MB).' : 'Invalid upload.')
     : err?.type === 'entity.too.large' ? new HttpError(413, 'This request is too large.')
     : err?.type === 'entity.parse.failed' ? new HttpError(400, 'Invalid request.')
-    : friendlyError(err);
-  if (e.status >= 500 || e.status === 429) console.error('[api]', e.status, e.message);
+    : /end of form|multipart|boundary|request (aborted|closed)/i.test(err?.message) ? new HttpError(400, 'The upload was interrupted. Check your connection and try again.')
+    : new HttpError(500, 'Something went wrong on the server. Please try again.');
+  if (e.status >= 500 || e.status === 429) console.error('[api]', e.status, err instanceof HttpError ? e.message : err);
   res.status(e.status || 500).json({ error: e.message });
 });
 
@@ -361,13 +281,14 @@ app.listen(PORT, HOST, (err) => {
   if (fs.existsSync(dist)) {
     for (const ip of lanAddresses()) console.log(`  On your phone (same Wi-Fi): http://${ip}:${PORT}`);
   }
-  console.log(`  Gemini key: ${SERVER_KEY ? 'loaded from .env' : 'NOT SET (users can add their own in Settings)'}`);
-  console.log(`  Models: ${MODELS.join(' -> ')}`);
+  const withKey = providerStatus().filter((x) => x.serverKey);
+  console.log(`  AI keys: ${withKey.map((x) => x.label).join(', ') || 'NONE (users can add their own in Settings)'}`);
+  console.log(`  Default AI: ${PROVIDERS[DEFAULT_PROVIDER].label} (${defaultModels().join(' -> ')})`);
   console.log(`  Rate limit: ${PER_MINUTE}/min, ${PER_DAY}/day per IP · Password: ${PASSWORD_HASH ? 'ON' : 'off'}`);
-  console.log(`  News check (Google Search): ${NEWS_SEARCH ? 'ON' : 'off'}`);
+  console.log(`  News check (web search): ${NEWS_SEARCH ? 'ON' : 'off'}`);
   console.log(`  Accounts database: ${path.join(DATA_DIR, 'tradevision.db')}`);
-  if (SERVER_KEY && !PASSWORD_HASH && HOST !== '127.0.0.1') {
-    console.log('  Tip: set APP_PASSWORD in .env so other devices on your network cannot use your Gemini key.');
+  if (withKey.length && !PASSWORD_HASH && HOST !== '127.0.0.1') {
+    console.log('  Tip: set APP_PASSWORD in .env so other devices on your network cannot use your AI key.');
   }
   console.log('');
 });

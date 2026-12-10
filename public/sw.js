@@ -1,5 +1,5 @@
 ﻿// TradeVision service worker: offline app shell, never caches API calls.
-const VERSION = 'tv-v4';
+const VERSION = 'tv-v5';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/theme.js', '/icons/icon.svg', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

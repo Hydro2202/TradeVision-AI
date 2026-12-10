@@ -45,7 +45,7 @@ function NewsCard({ news, sources }) {
   const checked = news.checked && (items.length > 0 || sources.length > 0 || news.summary);
   return (
     <Card>
-      <CardTitle icon={Newspaper} title="News & events" sub={checked ? 'Checked with live Google Search' : 'Not checked'}
+      <CardTitle icon={Newspaper} title="News & events" sub={checked ? 'Checked with live web search' : 'Not checked'}
         right={checked && <Badge tone={toneFor(news.sentiment)}>{news.sentiment}</Badge>} />
       <div className="space-y-3 p-5 pt-3">
         {!news.checked && (

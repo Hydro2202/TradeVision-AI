@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, Moon, Sun, SlidersHorizontal, Server, Smartphone, Eye, EyeOff, ExternalLink, PenLine, Lock } from 'lucide-react';
+import { Moon, Sun, SlidersHorizontal, Server, Smartphone, PenLine, Lock } from 'lucide-react';
 import { Card, CardTitle, Chips, Label, Badge, Toggle, inputCls } from '../components/ui.jsx';
 import { getSettings, saveSettings } from '../lib/storage.js';
+import { providerLabel } from '../lib/options.js';
 import { getHealth } from '../lib/api.js';
 import { MARKETS, STRATEGIES, RISKS, TRADING_STYLES, MAX_STRATEGIES, toStrategyList, toggleStrategy } from '../lib/options.js';
 import PhoneAccess from '../components/PhoneAccess.jsx';
 import AccountCard from '../components/AccountCard.jsx';
+import AIProviderCard from '../components/AIProviderCard.jsx';
 import TradeTypePicker from '../components/TradeTypePicker.jsx';
 
 export default function Settings({ theme, setTheme, install, session }) {
   const [s, setS] = useState(getSettings());
-  const [show, setShow] = useState(false);
   const [health, setHealth] = useState(undefined);
   useEffect(() => { getHealth().then(setHealth); }, []);
   const update = (patch) => { const n = { ...s, ...patch }; setS(n); saveSettings(n); };
@@ -19,24 +20,7 @@ export default function Settings({ theme, setTheme, install, session }) {
     <div className="grid gap-4 lg:grid-cols-2">
       <div id="account" className="scroll-mt-24"><AccountCard session={session} health={health} /></div>
 
-      <Card>
-        <CardTitle icon={KeyRound} title="Gemini API key" sub="Optional if the server already has a key" />
-        <div className="space-y-3 p-5">
-          <div className="relative">
-            <input type={show ? 'text' : 'password'} className={`${inputCls} pr-11 font-mono`} placeholder="AIza…" value={s.apiKey}
-              onChange={(e) => update({ apiKey: e.target.value.trim() })} autoComplete="off" spellCheck={false} />
-            <button onClick={() => setShow((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted" aria-label="Toggle key visibility">
-              {show ? <EyeOff size={17} /> : <Eye size={17} />}
-            </button>
-          </div>
-          <p className="text-xs leading-relaxed text-muted">
-            Stored only in this browser and sent to your TradeVision server with each request. Get a free key from{' '}
-            <a className="inline-flex items-center gap-0.5 font-medium text-brand" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
-              Google AI Studio <ExternalLink size={11} />
-            </a>.
-          </p>
-        </div>
-      </Card>
+      <AIProviderCard settings={s} update={update} health={health} />
 
       <Card>
         <CardTitle icon={Server} title="Server status" />
@@ -46,13 +30,15 @@ export default function Settings({ theme, setTheme, install, session }) {
           {health && (
             <>
               <div className="flex justify-between"><span className="text-muted">Connection</span><Badge tone="buy">Online</Badge></div>
-              <div className="flex justify-between"><span className="text-muted">Server API key</span>
-                <Badge tone={health.serverKey ? 'buy' : s.apiKey ? 'brand' : 'sell'}>{health.serverKey ? 'Configured' : s.apiKey ? 'Using your key' : 'Missing'}</Badge>
+              <div className="flex justify-between"><span className="text-muted">Server's own AI</span>
+                <Badge tone={health.providers?.some((p) => p.serverKey) ? 'buy' : 'muted'}>
+                  {health.providers?.filter((p) => p.serverKey).map((p) => p.label).join(', ') || 'None: add your own key'}
+                </Badge>
               </div>
               <div className="flex justify-between"><span className="text-muted">App password</span>
                 <Badge tone={health.passwordRequired ? 'buy' : 'muted'}>{health.passwordRequired ? 'Required' : 'Not set'}</Badge>
               </div>
-              <div className="flex justify-between gap-3"><span className="text-muted">Models</span><span className="num text-right text-xs">{health.models.join(' → ')}</span></div>
+              <div className="flex justify-between gap-3"><span className="text-muted">{providerLabel(health.provider)} models</span><span className="num text-right text-xs">{health.models.join(' → ')}</span></div>
             </>
           )}
         </div>

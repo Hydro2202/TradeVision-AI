@@ -1,18 +1,28 @@
-import { getSettings } from './storage.js';
+import { getSettings, currentAI } from './storage.js';
 import { authHeaders } from './account.js';
 
 function requestHeaders() {
   const headers = { ...authHeaders() };
-  const { apiKey, appPassword } = getSettings();
-  if (apiKey?.trim()) headers['x-gemini-key'] = apiKey.trim();
+  const { appPassword } = getSettings();
+  const { provider, key, model } = currentAI();
+  if (provider) headers['x-ai-provider'] = provider;
+  if (key) headers['x-ai-key'] = key;
+  if (key && model) headers['x-ai-model'] = model;
   if (appPassword) headers['x-app-password'] = appPassword;
   return headers;
 }
 
-async function postForm(path, fd, signal) {
+// body: FormData (file upload) or a plain object (sent as JSON)
+async function post(path, body, signal) {
+  const json = !(body instanceof FormData);
   let res;
   try {
-    res = await fetch(path, { method: 'POST', body: fd, headers: requestHeaders(), signal });
+    res = await fetch(path, {
+      method: 'POST',
+      body: json ? JSON.stringify(body) : body,
+      headers: { ...requestHeaders(), ...(json ? { 'Content-Type': 'application/json' } : {}) },
+      signal,
+    });
   } catch (e) {
     if (e.name === 'AbortError') throw e;
     throw new Error('Cannot reach the TradeVision server. Check your internet connection or that the server is running.');
@@ -27,17 +37,28 @@ export function analyzeChart({ images, fields, signal }) {
   const fd = new FormData();
   images.forEach((img) => fd.append('images', img.file || img, 'chart.jpg'));
   Object.entries(fields).forEach(([k, v]) => v != null && fd.append(k, v));
-  return postForm('/api/analyze', fd, signal);
+  return post('/api/analyze', fd, signal);
 }
 
-// Ask a follow-up question about an analysis. messages: [{ role: 'user' | 'model', text }]
-export function askChat({ context, messages, images = [], signal }) {
-  const fd = new FormData();
-  images.filter(Boolean).slice(0, 2).forEach((b) => fd.append('images', b, 'chart.jpg'));
-  fd.append('context', context);
-  fd.append('messages', JSON.stringify(messages.map(({ role, text }) => ({ role, text }))));
-  return postForm('/api/chat', fd, signal);
+async function toBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }
+
+// Ask a follow-up question about an analysis. messages: [{ role: 'user' | 'model', text }], images: Blobs
+export async function askChat({ context, messages, images = [], signal }) {
+  const encoded = await Promise.all(images.filter(Boolean).slice(0, 2).map((b) => toBase64(b).catch(() => null)));
+  return post('/api/chat', {
+    context,
+    messages: messages.slice(-24).map(({ role, text }) => ({ role, text })),
+    images: encoded.filter(Boolean),
+  }, signal);
+}
+
+// Checks the API key chosen in Settings and returns the models it can use.
+export const fetchModels = () => post('/api/models', {}).then((d) => d.models);
 
 export async function getHealth() {
   try {

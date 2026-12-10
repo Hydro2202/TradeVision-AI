@@ -1,7 +1,7 @@
 {
     "name": "tradevision",
     "version": "1.0.0",
-    "description": "AI chart analysis (SMC, ICT, price action) powered by Gemini - web + PWA",
+    "description": "AI chart analysis (SMC, ICT, price action) with Gemini, ChatGPT, Claude, Grok or OpenRouter - web + PWA",
     "scripts": {
         "dev": "concurrently -k -n api,web -c cyan,magenta \"node --watch server/index.js\" \"vite\"",
         "build": "vite build",
@@ -13,10 +13,12 @@
     "license": "ISC",
     "type": "module",
     "dependencies": {
+        "@anthropic-ai/sdk": "^1.19.0",
         "@google/genai": "^3.6.1",
         "dotenv": "^18.0.10",
         "express": "^5.3.0",
-        "multer": "^2.5.0"
+        "multer": "^2.5.0",
+        "openai": "^7.72.0"
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.3.5",

@@ -4,7 +4,8 @@ Upload a screenshot of a trading chart and get a complete AI trade plan: bias, e
 confluences and key levels. You can also have the analysis drawn directly on your chart.
 
 TradeVision works with screenshots from TradingView, MT4/MT5, Binance and other platforms, and covers crypto, forex,
-stocks, indices and commodities (gold, oil). It is powered by Google Gemini and runs as a web app that you can also
+stocks, indices and commodities (gold, oil). It works with the AI you choose (Gemini, ChatGPT, Claude, Grok or any
+vision model on OpenRouter) and runs as a web app that you can also
 install on your phone or desktop.
 
 > **Disclaimer:** TradeVision is an educational tool, not financial advice. AI can misread charts. Always confirm
@@ -84,7 +85,7 @@ then reviews yours and returns:
   their measured-move targets, candlestick patterns at key levels (engulfing, pin bars, doji, morning/evening star,
   inside bars, three soldiers/crows…), candle character (rejection wicks, momentum, ranges) and how price reacted at
   each level. It lists only patterns that are actually visible, in the **Trend & candle patterns** card.
-- **Live news check:** the AI uses **Google Search** to find the latest headlines for the instrument and upcoming
+- **Live news check:** the AI uses **web search** to find the latest headlines for the instrument and upcoming
   high-impact events (FOMC, CPI, NFP, earnings, ETF flows, regulation, token unlocks, OPEC…). The **News & events** card
   shows each item with its date, source, impact and bullish/bearish effect, what to do about it, and links to the
   sources. A high-impact event inside the trade's holding time lowers the confidence or turns the signal into WAIT. The
@@ -138,7 +139,8 @@ analyses, confirmation charts, chats and chart screenshots sync to your account,
 
 ### Requirements
 - [Node.js](https://nodejs.org) 22.13 or newer (uses the built-in SQLite module)
-- A Gemini API key, free from [Google AI Studio](https://aistudio.google.com/apikey)
+- An API key for one AI provider: Gemini (free plan at [Google AI Studio](https://aistudio.google.com/apikey)),
+  OpenAI, Anthropic, xAI or OpenRouter
 
 ### Install and run
 ```bash
@@ -176,15 +178,16 @@ This runs the API with auto-restart and the UI with hot reload at **http://local
 
 | Variable | Default | Description |
 |---|---|---|
-| `GEMINI_API_KEY` | — | Your Gemini key. Users can also enter their own key in **Settings**. |
-| `GEMINI_MODEL` | — | Preferred model. If it is unavailable or busy, the app falls back to `gemini-3.8-flash` → `gemini-3.6-flash` → `gemini-3.7-flash` → `gemini-3.5-flash`. |
+| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY` | — | Server keys. One is enough. Users can also choose a provider and enter their own key in **Settings → AI provider**. |
+| `AI_PROVIDER` | first one with a key | The server's default AI: `gemini`, `openai`, `claude`, `grok` or `openrouter` |
+| `GEMINI_MODEL`, `OPENAI_MODEL`, `ANTHROPIC_MODEL`, `XAI_MODEL`, `OPENROUTER_MODEL` | — | Preferred model for the server key. If it is unavailable or busy, the app falls back to the models listed in `server/ai.js`. |
 | `PORT` | `3001` | Server port |
 | `HOST` | `0.0.0.0` | `0.0.0.0` = reachable from other devices on your Wi-Fi; `127.0.0.1` = this computer only |
 | `APP_PASSWORD` | — | If set, users must enter this password in **Settings** before they can analyze |
 | `RATE_LIMIT_PER_MINUTE` | `8` | Max analyses per minute per IP address |
 | `RATE_LIMIT_PER_DAY` | `200` | Max analyses per day per IP address |
 | `TRUST_PROXY` | — | Set to `1` when deployed behind a reverse proxy (Render, Railway, nginx) |
-| `NEWS_SEARCH` | on | Set to `0` to stop the AI from checking live news with Google Search (Google may bill search grounding beyond its free allowance) |
+| `NEWS_SEARCH` | on | Set to `0` to stop the AI from checking live news with web search (providers may bill searches separately) |
 | `DATA_DIR` | `./data` | Folder for the accounts database (`tradevision.db`, SQLite). Must be on a disk that survives restarts |
 
 Restart the server after changing `.env`.
@@ -201,7 +204,7 @@ Restart the server after changing `.env`.
   Fly.io or a VPS:
   - build command: `npm install && npm run build`
   - start command: `npm start`
-  - environment variables: `GEMINI_API_KEY`, `APP_PASSWORD` and `TRUST_PROXY=1`
+  - environment variables: `GEMINI_API_KEY` (or another provider's key), `APP_PASSWORD` and `TRUST_PROXY=1`
 
   Then on **Android (Chrome)**, open the ⋮ menu → *Install app*. On **iPhone (Safari)**, tap Share → *Add to Home Screen*.
 
@@ -215,7 +218,7 @@ Restart the server after changing `.env`.
 ## Security
 
 - **App password:** set `APP_PASSWORD` whenever other people can reach the server, so they can't use up your
-  Gemini quota. The server compares passwords in constant time, so response timing doesn't leak them.
+  AI quota. The server compares passwords in constant time, so response timing doesn't leak them.
 - **Accounts:** passwords are hashed with scrypt (random salt per user). Sign-in uses random session tokens (60 days);
   the server stores only their SHA-256 hash. Each user can only read and change their own history. Creating an
   account requires the app password when `APP_PASSWORD` is set; signed-in users don't need to enter it again.
@@ -224,7 +227,7 @@ Restart the server after changing `.env`.
 - **Security headers:** a strict Content-Security-Policy, no embedding in frames, `nosniff`, `no-referrer`.
 - **Upload validation:** files are checked by their real contents (PNG, JPEG, WEBP, HEIC), not just their name.
   Files are limited to 12 MB, and text fields have length limits.
-- **No secrets in the browser bundle:** the Gemini key stays on the server. A key typed in Settings is stored only
+- **No secrets in the browser bundle:** server API keys stay on the server. A key typed in Settings is stored only
   in that browser.
 - **Your `.env` file is never committed** (it's listed in `.gitignore`).
 
@@ -233,7 +236,7 @@ Restart the server after changing `.env`.
 ## How it works
 
 ```
-Browser (React PWA)                          Server (Node + Express)                Google Gemini
+Browser (React PWA)                          Server (Node + Express)                AI provider
 ─────────────────────                        ───────────────────────                ─────────────
 Upload screenshot(s) ──► resize to ≤2400px ──► POST /api/analyze ─────────────────► Vision model
                                               • security checks                    returns JSON that
@@ -244,7 +247,7 @@ Result page ◄─────────────────────�
 • history saved in localStorage + IndexedDB
 ```
 
-- Gemini must reply in a strict **JSON schema**, so every analysis has the same structure.
+- The AI must reply in a strict **JSON schema**, so every analysis has the same structure.
 - Prices are kept as text, so they keep the instrument's precision (e.g. `1.08452`, `0.30785`).
 - **For drawings**, the AI reads several price-axis labels with their positions. The app fits a straight line through
   them to convert any price into a position on the image, then places levels, zones and the entry/SL/TP box by price.
@@ -256,7 +259,8 @@ Result page ◄─────────────────────�
 ```
 TradeVision/
 ├── server/
-│   ├── index.js          Express API (analyze / review / confirm, chat), security, Gemini calls with model fallback
+│   ├── index.js          Express API (analyze / review / confirm, chat), security
+│   ├── ai.js             AI providers (Gemini, ChatGPT, Claude, Grok, OpenRouter) with model fallback
 │   ├── accounts.js       Accounts, sessions and synced history (SQLite via node:sqlite)
 │   ├── prompts.js        Strategy, trade type / leverage and chat instructions
 │   ├── schemas.js        JSON schemas for analysis, review, confirmation, futures and drawings
@@ -288,9 +292,10 @@ React 19 · Vite 7 · Tailwind CSS 4 · lucide-react · Node.js · Express 5 · 
 
 | Problem | Fix |
 |---|---|
-| "No Gemini API key configured" | Add `GEMINI_API_KEY` to `.env` and **restart** the server |
-| "Model is no longer available" / 404 | Set `GEMINI_MODEL` to a current model your key supports |
-| "Gemini is overloaded" | Temporary on Google's side. Wait a minute and try again |
+| "No … API key" | Paste a key in **Settings → AI provider**, or add it to `.env` and **restart** the server |
+| "has no usable model" | In **Settings → AI provider**, press **Test key** and choose a listed model that accepts images |
+| "no credit left" | Add credit in the provider's billing page. ChatGPT Plus and Claude Pro subscriptions do not include API use |
+| "… is overloaded" | Temporary on the provider's side. Wait a minute, or switch to another provider |
 | "Password protected" | Enter the server's `APP_PASSWORD` in **Settings** |
 | Drawings are slightly off | Use a clear, full-screen screenshot that includes the price axis |
 | App doesn't update after a change | Run `npm run build`, restart, then hard-refresh with Ctrl+F5 |

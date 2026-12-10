@@ -25,7 +25,13 @@ async function run(mode, fn) {
 }
 
 export const putImage = (id, blob) => run('readwrite', (s) => s.put(blob, id)).catch(() => {});
-export const getImage = (id) => run('readonly', (s) => s.get(id)).catch(() => null);
+// Returns an in-memory copy: Safari can send stored files incompletely when they are uploaded directly.
+export async function getImage(id) {
+  try {
+    const blob = await run('readonly', (s) => s.get(id));
+    return blob ? new Blob([await blob.arrayBuffer()], { type: blob.type || 'image/jpeg' }) : null;
+  } catch { return null; }
+}
 export const deleteImage = (id) => run('readwrite', (s) => s.delete(id)).catch(() => {});
 export const clearImages = () => run('readwrite', (s) => s.clear()).catch(() => {});
 

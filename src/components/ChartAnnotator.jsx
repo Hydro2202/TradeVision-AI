@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, Maximize2, PenLine, X } from 'lucide-react';
 import { Card, CardTitle, Toggle } from './ui.jsx';
 import { toNum } from '../lib/api.js';
@@ -39,7 +40,7 @@ function fit(pts) {
 const isBox = (b) => Array.isArray(b) && b.length === 4 && b.every((v) => Number.isFinite(Number(v)));
 const isPt = (p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1]));
 
-// Gemini returns points as [y, x] and boxes as [ymin, xmin, ymax, xmax] (0-1000). Convert to x1/y1/x2/y2.
+// The AI returns points as [y, x] and boxes as [ymin, xmin, ymax, xmax] (0-1000). Convert to x1/y1/x2/y2.
 function normalizeItem(it) {
   const p1 = isPt(it.p1) ? it.p1 : [it.y1, it.x1];
   const p2 = isPt(it.p2) ? it.p2 : p1;
@@ -332,7 +333,8 @@ export default function ChartAnnotator({ src, drawings, plan, fileName = 'chart'
         {hasDrawings && <p className="text-[11px] text-muted">Drawings are AI estimates from the screenshot. Confirm the exact levels on your live chart.</p>}
       </div>
 
-      {full && (
+      {/* Rendered on <body>: inside the animated result container, "fixed" would be relative to that container, not the screen. */}
+      {full && createPortal(
         <div className="fixed inset-0 z-[60] flex flex-col bg-black/95 p-3 md:p-6" role="dialog" aria-modal="true">
           <div className="mb-3 flex items-center justify-between gap-3 text-white">
             <div className="flex flex-wrap items-center gap-3">
@@ -349,7 +351,8 @@ export default function ChartAnnotator({ src, drawings, plan, fileName = 'chart'
               {overlay(null)}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </Card>
   );

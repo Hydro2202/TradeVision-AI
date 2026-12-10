@@ -1,4 +1,4 @@
-// JSON Schemas that force Gemini to return structured, predictable output.
+// JSON Schemas that force the AI to return structured, predictable output.
 // Prices are strings so the model keeps the exact precision shown on the chart
 // (e.g. "1.08452" for forex, "64250.5" for BTC). Empty string = not applicable.
 
@@ -276,7 +276,7 @@ export const patternsSchema = {
 
 export const newsSchema = {
   type: 'object',
-  description: 'Recent news and upcoming events for this instrument, from Google Search.',
+  description: 'Recent news and upcoming events for this instrument, from web search.',
   properties: {
     checked: { type: 'boolean', description: 'true only if you actually searched the web for this instrument.' },
     summary: { type: 'string', description: '1-3 sentences: the news backdrop and how it affects this setup.' },

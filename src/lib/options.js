@@ -74,3 +74,14 @@ export function tradeTypeLabel(input = {}) {
   if (input.tradeType === 'futures') return `Futures ${input.leverage || 1}x`;
   return '';
 }
+
+// AI providers. `prefix` recognizes a pasted key, `keysUrl` is where to create one.
+export const AI_PROVIDERS = [
+  { id: 'gemini', label: 'Gemini', company: 'Google', prefix: /^(AIza|AQ\.)/, hint: 'AIza…', keysUrl: 'https://aistudio.google.com/apikey', note: 'Has a free plan.' },
+  { id: 'openai', label: 'ChatGPT', company: 'OpenAI', prefix: /^sk-(?!ant-|or-)/, hint: 'sk-…', keysUrl: 'https://platform.openai.com/api-keys', note: 'Paid per use. A ChatGPT Plus subscription does not include API access.' },
+  { id: 'claude', label: 'Claude', company: 'Anthropic', prefix: /^sk-ant-/, hint: 'sk-ant-…', keysUrl: 'https://platform.claude.com/settings/keys', note: 'Paid per use. A Claude Pro subscription does not include API access.' },
+  { id: 'grok', label: 'Grok', company: 'xAI', prefix: /^xai-/, hint: 'xai-…', keysUrl: 'https://console.x.ai', note: 'Paid per use.' },
+  { id: 'openrouter', label: 'OpenRouter', company: 'hundreds of models', prefix: /^sk-or-/, hint: 'sk-or-…', keysUrl: 'https://openrouter.ai/settings/keys', note: 'One key for hundreds of AI models (Llama, Qwen, Mistral and more). Choose one that accepts images.' },
+];
+export const providerLabel = (id) => AI_PROVIDERS.find((p) => p.id === id)?.label || 'AI';
+export const detectProvider = (key) => AI_PROVIDERS.find((p) => p.prefix.test(key))?.id;
